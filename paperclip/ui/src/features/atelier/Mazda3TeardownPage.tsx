@@ -7,7 +7,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import "./mazda3-teardown.css";
 
 type Category = "Body" | "Glass_Lights" | "Wheels_Brakes" | "Cabin" | "Powertrain" | "Chassis_Suspension";
-type Part = { mesh: THREE.Mesh; name: string; category: Category; origin: THREE.Vector3; explode: THREE.Vector3 };
+type Part = { object: THREE.Object3D; name: string; category: Category; origin: THREE.Vector3; explode: THREE.Vector3 };
+type Cutaway = "engine" | "frame" | null;
 const CATEGORIES: Array<{ id: Category; label: string; number: string }> = [
   { id: "Body", label: "Thân vỏ", number: "01" },
   { id: "Glass_Lights", label: "Kính & đèn", number: "02" },
@@ -16,7 +17,15 @@ const CATEGORIES: Array<{ id: Category; label: string; number: string }> = [
   { id: "Powertrain", label: "Động cơ", number: "05" },
   { id: "Chassis_Suspension", label: "Khung gầm", number: "06" },
 ];
-const MODEL_URL = `${import.meta.env.BASE_URL}models/mazda3-sedan-2020.glb`;
+const MODEL_FILE = "mazda3-sketchup.glb";
+const MODEL_URL = `${import.meta.env.BASE_URL}models/${MODEL_FILE}`;
+const cutawayCovers = {
+  engine: new Set(["Hood_skin", "Original_underbody"]),
+  frame: new Set(["Original_underbody", "Rear_underbody", "Rear_underbody_cover"]),
+};
+function partVisible(name: string, category: Category, hidden: Set<Category>, cutaway: Cutaway) {
+  return !hidden.has(category) && (!cutaway || !cutawayCovers[cutaway].has(name));
+}
 const prettyName = (name: string) => name.replaceAll("_", " ").replace(/\bL\b/g, "trái").replace(/\bR\b/g, "phải");
 
 export function Mazda3TeardownPage() {
@@ -28,9 +37,9 @@ export function Mazda3TeardownPage() {
   const explodeTarget = useRef(0);
   const scaleTarget = useRef(1);
   const spinningRef = useRef(false);
-  const selectedRef = useRef<THREE.Mesh | null>(null);
+  const selectedRef = useRef<THREE.Object3D | null>(null);
   const hiddenRef = useRef<Set<Category>>(new Set());
-  const hoodOpenRef = useRef(false);
+  const cutawayRef = useRef<Cutaway>(null);
   const [loading, setLoading] = useState(true);
   const [loadPercent, setLoadPercent] = useState(0);
   const [error, setError] = useState("");
@@ -40,7 +49,7 @@ export function Mazda3TeardownPage() {
   const [activeCategory, setActiveCategory] = useState<Category>("Body");
   const [selected, setSelected] = useState("");
   const [hidden, setHidden] = useState<Set<Category>>(new Set());
-  const [hoodOpen, setHoodOpen] = useState(false);
+  const [cutaway, setCutaway] = useState<Cutaway>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   useEffect(() => { explodeTarget.current = explode / 100; }, [explode]);
@@ -48,12 +57,9 @@ export function Mazda3TeardownPage() {
   useEffect(() => { spinningRef.current = spinning; if (controlsRef.current) controlsRef.current.autoRotate = spinning; }, [spinning]);
   useEffect(() => {
     hiddenRef.current = hidden;
-    partsRef.current.forEach((part) => { part.mesh.visible = !hidden.has(part.category) && !(hoodOpenRef.current && part.name === "Hood_skin"); });
-  }, [hidden]);
-  useEffect(() => {
-    hoodOpenRef.current = hoodOpen;
-    partsRef.current.forEach((part) => { if (part.name === "Hood_skin") part.mesh.visible = !hoodOpen && !hiddenRef.current.has("Body"); });
-  }, [hoodOpen]);
+    cutawayRef.current = cutaway;
+    partsRef.current.forEach(({ object, name, category }) => { object.visible = partVisible(name, category, hidden, cutaway); });
+  }, [hidden, cutaway]);
 
   useEffect(() => {
     const host = mountRef.current;
@@ -124,15 +130,18 @@ export function Mazda3TeardownPage() {
       const rect = renderer.domElement.getBoundingClientRect();
       mouse.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(mouse, camera);
-      const hit = raycaster.intersectObjects(modelRef.current.children, true).find(({ object }) => object.visible && object.userData.part);
-      if (!hit) return;
-      const mesh = hit.object as THREE.Mesh;
-      selectedRef.current = mesh;
-      setSelected(mesh.name);
-      setActiveCategory(mesh.userData.category as Category);
-      if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); }
-      highlight = new THREE.BoxHelper(mesh, 0xe8be92);
-      scene.add(highlight);
+      for (const hit of raycaster.intersectObjects(modelRef.current.children, true)) {
+        let part: THREE.Object3D | null = hit.object;
+        while (part && !part.userData.part) part = part.parent;
+        if (!part?.visible) continue;
+        selectedRef.current = part;
+        setSelected(part.name);
+        setActiveCategory(part.userData.category as Category);
+        if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); (highlight.material as THREE.Material).dispose(); }
+        highlight = new THREE.BoxHelper(part, 0xe8be92);
+        scene.add(highlight);
+        break;
+      }
     }
     renderer.domElement.addEventListener("click", onClick);
     const resize = () => {
@@ -152,14 +161,15 @@ export function Mazda3TeardownPage() {
       const next: Part[] = [];
       const groupCounts: Record<string, number> = {};
       model.traverse((node) => {
-        if (!(node as THREE.Mesh).isMesh || !node.userData.part) return;
-        const mesh = node as THREE.Mesh;
-        const category = mesh.userData.category as Category;
+        if ((node as THREE.Mesh).isMesh) {
+          (node as THREE.Mesh).castShadow = true;
+          (node as THREE.Mesh).receiveShadow = true;
+        }
+        if (!node.userData.part) return;
+        const category = node.userData.category as Category;
         if (!CATEGORIES.some((item) => item.id === category)) return;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        next.push({ mesh, name: mesh.name, category, origin: mesh.position.clone(), explode: new THREE.Vector3(...mesh.userData.explode) });
-        mesh.visible = !hiddenRef.current.has(category) && !(hoodOpenRef.current && mesh.name === "Hood_skin");
+        next.push({ object: node, name: node.name, category, origin: node.position.clone(), explode: new THREE.Vector3(...node.userData.explode) });
+        node.visible = partVisible(node.name, category, hiddenRef.current, cutawayRef.current);
         groupCounts[category] = (groupCounts[category] || 0) + 1;
       });
       partsRef.current = next;
@@ -177,8 +187,8 @@ export function Mazda3TeardownPage() {
       const amount = 1 - Math.exp(-dt * 7.5);
       currentExplode += (explodeTarget.current - currentExplode) * amount;
       currentScale += (scaleTarget.current - currentScale) * amount;
-      partsRef.current.forEach(({ mesh, origin, explode: vector }) => {
-        mesh.position.copy(origin).addScaledVector(vector, currentExplode);
+      partsRef.current.forEach(({ object, origin, explode: vector }) => {
+        object.position.copy(origin).addScaledVector(vector, currentExplode);
       });
       if (modelRef.current) modelRef.current.scale.setScalar(currentScale);
       if (highlight) {
@@ -198,7 +208,7 @@ export function Mazda3TeardownPage() {
       controls.dispose();
       controlsRef.current = null;
       cameraRef.current = null;
-      if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); }
+      if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); (highlight.material as THREE.Material).dispose(); }
       modelRef.current?.traverse((node) => {
         if (!(node as THREE.Mesh).isMesh) return;
         const mesh = node as THREE.Mesh;
@@ -234,7 +244,7 @@ export function Mazda3TeardownPage() {
   });
   const inspectEngine = () => {
     setHidden(new Set());
-    setHoodOpen(true);
+    setCutaway("engine");
     setExplode(0);
     setSpinning(false);
     setActiveCategory("Powertrain");
@@ -245,7 +255,7 @@ export function Mazda3TeardownPage() {
   };
   const inspectCabin = () => {
     setHidden(new Set<Category>(["Body", "Glass_Lights", "Wheels_Brakes", "Powertrain", "Chassis_Suspension"]));
-    setHoodOpen(false);
+    setCutaway(null);
     setExplode(0);
     setSpinning(false);
     setActiveCategory("Cabin");
@@ -256,7 +266,7 @@ export function Mazda3TeardownPage() {
   };
   const inspectFrame = () => {
     setHidden(new Set<Category>(["Body", "Glass_Lights", "Cabin"]));
-    setHoodOpen(false);
+    setCutaway("frame");
     setExplode(0);
     setSpinning(false);
     setActiveCategory("Chassis_Suspension");
@@ -266,6 +276,7 @@ export function Mazda3TeardownPage() {
     controlsRef.current?.update();
   };
   const partCount = Object.values(counts).reduce((total, count) => total + count, 0);
+  const categories = CATEGORIES.filter(({ id }) => loading || !!counts[id]);
   const groupName = CATEGORIES.find((item) => item.id === activeCategory)?.label || "";
   const activeParts = partsRef.current.filter((part) => part.category === activeCategory);
 
@@ -275,8 +286,7 @@ export function Mazda3TeardownPage() {
       <header className="mazda-lab-header">
         <a href="/design-studio" className="mazda-back"><ArrowLeft size={16} /> ATELIER STUDIO</a>
         <div className="mazda-header-line" />
-        <span className="mazda-header-kicker">OBJECT STUDY / 001</span>
-        <a href={MODEL_URL} download="mazda3-sedan-2020.glb" className="mazda-download"><Download size={15} /> Tải GLB</a>
+        <a href={MODEL_URL} download={MODEL_FILE} className="mazda-download"><Download size={15} /> Tải GLB</a>
       </header>
 
       <div className="mazda-lab-body">
@@ -285,10 +295,10 @@ export function Mazda3TeardownPage() {
           <div className="mazda-stage-title">
             <span className="mazda-eyebrow">THE ANATOMY OF MOTION</span>
             <h1>MAZDA<span>3</span></h1>
-            <p>SEDAN · 2020 <b> / </b> STUDY MODEL</p>
+            <p>SEDAN <b> / </b> MẪU SKETCHUP</p>
           </div>
           <div className="mazda-stage-stats">
-            <div><small>CHIỀU DÀI</small><strong>4.66 <em>m</em></strong></div>
+            <div><small>CHIỀU DÀI</small><strong>4.55 <em>m</em></strong></div>
             <div><small>CHI TIẾT</small><strong>{partCount || "—"}</strong></div>
             <div><small>CHẾ ĐỘ</small><strong>{mini ? "1 : 2.6" : "1 : 1"}</strong></div>
           </div>
@@ -309,8 +319,8 @@ export function Mazda3TeardownPage() {
             <input aria-label="Mức tháo rời" type="range" min="0" max="100" value={explode} onChange={(event) => setExplode(Number(event.target.value))} style={{ "--range-progress": `${explode}%` } as React.CSSProperties} />
             <div className="mazda-range-labels"><span>HOÀN CHỈNH</span><span>THÁO TUNG</span></div>
             <div className="mazda-action-row">
-              <button type="button" onClick={() => { setHidden(new Set()); setHoodOpen(false); setExplode(100); }} disabled={loading || !!error}><Maximize2 size={15} /> Tháo toàn bộ</button>
-              <button type="button" onClick={() => { setHidden(new Set()); setHoodOpen(false); setExplode(0); focusCar(); }} disabled={loading || !!error}><RotateCcw size={15} /> Lắp lại</button>
+              <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); setExplode(100); }} disabled={loading || !!error}><Maximize2 size={15} /> Tháo toàn bộ</button>
+              <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); setExplode(0); focusCar(); }} disabled={loading || !!error}><RotateCcw size={15} /> Lắp lại</button>
             </div>
           </div>
           <div className="mazda-secondary-row">
@@ -323,9 +333,9 @@ export function Mazda3TeardownPage() {
             <button type="button" onClick={inspectEngine} disabled={loading || !!error}>Khoang máy</button>
             <button type="button" onClick={inspectFrame} disabled={loading || !!error}>Khung gầm</button>
           </div>
-          <div className="mazda-parts-heading"><span>KHÁM PHÁ CẤU TẠO</span><span>06 CỤM</span></div>
+          <div className="mazda-parts-heading"><span>KHÁM PHÁ CẤU TẠO</span><span>{categories.length} CỤM</span></div>
           <div className="mazda-categories">
-            {CATEGORIES.map((category) => <div className={`mazda-category ${activeCategory === category.id ? "active" : ""}`} key={category.id}>
+            {categories.map((category) => <div className={`mazda-category ${activeCategory === category.id ? "active" : ""}`} key={category.id}>
               <button className="mazda-category-main" type="button" onClick={() => { clearSelection(); setActiveCategory(category.id); }}><em>{category.number}</em><span>{category.label}</span><small>{counts[category.id] ?? "—"}</small></button>
               <button className="mazda-eye" type="button" aria-label={`${hidden.has(category.id) ? "Hiện" : "Ẩn"} ${category.label}`} onClick={() => toggleCategory(category.id)}>{hidden.has(category.id) ? <EyeOff size={15} /> : <Eye size={15} />}</button>
             </div>)}
@@ -335,7 +345,7 @@ export function Mazda3TeardownPage() {
             <strong>{selected ? prettyName(selected) : groupName}</strong>
             {!selected && <div className="mazda-part-list">{activeParts.slice(0, 9).map((part) => <span key={part.name}>{prettyName(part.name)}</span>)}{activeParts.length > 9 && <span>+ {activeParts.length - 9} chi tiết khác</span>}</div>}
           </div>
-          <p className="mazda-disclaimer">Thân sedan minh họa theo Mazda3. Máy và gầm từ GLB pickup tham chiếu. Ghế trước, vô lăng và mâm từ thư viện Mint (CC0).</p>
+          <p className="mazda-disclaimer">Thân và khoang lái từ Mazda+3.skp. Cụm máy, truyền động và chi tiết gầm ghép từ tệp pickup tham chiếu để minh họa tháo lắp.</p>
         </aside>
       </div>
     </main>
