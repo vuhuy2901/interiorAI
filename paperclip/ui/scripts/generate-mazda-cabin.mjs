@@ -235,8 +235,10 @@ function screen(name,size,pos,texture,exp) {
   add(name,'Cabin',new THREE.PlaneGeometry(...size),material,[pos[0],pos[1],pos[2]+.014],[0,0,0],exp)
   screenNames.push(texture)
 }
-screen('Center_display',[.34,.135],[.065,1.016,-.89],'infotainment',[.16,1.65,-.65])
-screen('Digital_instrument_cluster',[.295,.105],[-.355,.93,-.827],'instruments',[-.4,1.48,-.65])
+// Fit inside the source windshield, not the nominal exterior bounding box.
+// The forward lower edge of the housing seats into the sloped dashboard.
+screen('Center_display',[.34,.135],[.065,.947,-.82],'infotainment',[.16,1.65,-.65])
+screen('Digital_instrument_cluster',[.295,.105],[-.355,.90,-.767],'instruments',[-.4,1.48,-.65])
 rounded('Climate_control_panel',[.295,.09,.045],.015,[.025,.742,-.737],mats.blackTrim,[0,0,0],[.12,1.15,-.45])
 screen('Climate_temperature_display',[.142,.038],[.025,.746,-.709],'climate',[.12,1.15,-.45])
 for(const x of [-.095,.145]) {
@@ -349,8 +351,8 @@ topLabel('Volume_power_symbol',[.018,.018],[.075,.671,-.07],'power_label',[.15,1
 rounded('Electronic_parking_brake',[.042,.018,.043],.008,[-.065,.65,-.055],mats.blackTrim,[0,0,0],commander)
 topLabel('Parking_brake_symbol',[.029,.026],[-.065,.661,-.055],'parking_label',commander)
 // Recess the instruments into a continuous padded hood.
-rounded('Instrument_cluster_pod',[.345,.142,.10],.047,[-.355,.935,-.881],mats.blackTrim,[0,0,0],[-.4,1.48,-.65])
-tube('Instrument_hood_soft_edge','Cabin',[[-.53,.91,-.832],[-.51,.99,-.843],[-.355,1.018,-.857],[-.20,.99,-.843],[-.18,.91,-.832]],.013,mats.upholstery,[-.4,1.48,-.65])
+rounded('Instrument_cluster_pod',[.345,.142,.10],.047,[-.355,.905,-.821],mats.blackTrim,[0,0,0],[-.4,1.48,-.65])
+tube('Instrument_hood_soft_edge','Cabin',[[-.53,.88,-.772],[-.51,.96,-.783],[-.355,.988,-.797],[-.20,.96,-.783],[-.18,.88,-.772]],.013,mats.upholstery,[-.4,1.48,-.65])
 // Slim dark louvers, small chrome adjusters and precise climate key caps.
 for(const n of root.children) {
  if(n.name.startsWith('Vent_') && n.name.includes('_slat_')) n.material=mats.blackTrim
