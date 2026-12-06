@@ -8,7 +8,7 @@
 | Người chấp thuận | Người dùng yêu cầu nhấn linh kiện có tag, tên và bộ phận, giao diện đẹp |
 | Ngày tạo / Frozen at | 2026-12-06 |
 | Revision bắt đầu | e08a9dba (HEAD trước triển khai) |
-| Revision cuối | Chưa có |
+| Revision cuối | 7ab039b2643c33dd5290422faca308a0905fc270 |
 
 ## 1. Bối cảnh
 Viewer đã raycast chọn linh kiện nhưng chỉ có hộp vàng và tên node thô trong panel phía dưới; chưa có tag trên xe hoặc thông tin phân cấp dễ hiểu.
@@ -62,3 +62,5 @@ Chưa đóng.
 - Token gate FAIL remains pre-existing: 93 color +47 bracket +11 font-size violations, none in atelier files. `%TEMP%/mazda3-skp-import/tokens173.log`. No unrelated UI cleanup included.
 - Native Chrome: clicked hood, saw `Nắp ca-pô` / `Thân vỏ`, anchored connector and subtle material emphasis. Subsequent observed exploded view showed `Cánh cửa trước` / `Cửa trước phải` attached to selected door. Camera focus action interrupted by native user-input protection. The final animation is verified by timed controller tests, not a captured live animation; no claim of full manual mobile/keyboard/focus acceptance.
 - Implementation delivered; remain VERIFYING for complete manual interaction acceptance. No outstanding known implementation failure in focused checks. Existing FEAT-170/171/172 visual acceptance remains separate.
+
+- Exact implementation revision tested above: `7ab039b2643c33dd5290422faca308a0905fc270`. Following commit only records this evidence; no behavior changes.
