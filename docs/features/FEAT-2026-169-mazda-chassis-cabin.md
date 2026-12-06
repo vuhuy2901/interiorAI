@@ -2,14 +2,14 @@
 
 | Trường | Giá trị |
 |---|---|
-| Trạng thái | VERIFYING |
+| Trạng thái | CLOSED |
 | Phiên bản hợp đồng | 1.2 |
 | Owner | Codex |
 | Người chấp thuận | Người dùng yêu cầu ghép traditional_car_chassis.glb và bổ sung nội thất |
 | Ngày tạo | 2026-12-06 |
 | Frozen at | 2026-12-06 |
 | Revision bắt đầu | 02be6dfa2a1a98ac5a36b72aea4f602e84f48849 |
-| Revision cuối | Chưa có |
+| Revision cuối | efa5f1156e82bf4fe1b2bb8ff20182b9fc761d70 |
 
 ## 1. Bối cảnh
 Người dùng cung cấp traditional_car_chassis.glb, yêu cầu thay bộ gầm cũ, tách nhỏ động cơ và cải thiện nội thất đang thiếu vô lăng/màn hình/điều hòa.
@@ -134,3 +134,9 @@ python paperclip/ui/scripts/convert-mazda-sketchup.py "C:/Users/TUAN/Downloads/M
 - GLB có mesh riêng và metadata bung; thao tác bung/ráp được thực hiện bởi viewer Atelier, không phải animation clip dựng sẵn cho mọi ứng dụng GLB.
 - Tệp bàn giao: C:/Users/TUAN/Downloads/mazda3_gam_moi_noi_that_chi_tiet.glb; cũng có nút Tải GLB trên preview.
 - Không chạy lại toàn bộ bộ test repo/backend; phạm vi là mô hình tĩnh, converter và viewer. Không có deploy/PR/CI trong nhiệm vụ này.
+
+
+### Đóng chức năng — 2026-12-06
+- Revision triển khai cuối: efa5f1156e82bf4fe1b2bb8ff20182b9fc761d70. Các kiểm tra ở trên chạy trên đúng nội dung triển khai đã commit; không có thay đổi code sau kiểm tra.
+- Build UI cuối PASS trong 15.48s, kèm cảnh báo chunk/dynamic import có sẵn. AC-01 đến AC-06 đạt trong phạm vi mô hình minh họa đã nêu.
+- Trạng thái CLOSED bởi Codex; không còn việc triển khai trong phạm vi. Rollback về 02be6dfa2a1a98ac5a36b72aea4f602e84f48849 đối với các file của tính năng.
