@@ -50,6 +50,11 @@ const AtelierDesignStudioPage = lazy(() =>
     default: m.AtelierDesignStudioPage,
   })),
 );
+const Mazda3TeardownPage = lazy(() =>
+  import("./features/atelier/Mazda3TeardownPage").then((m) => ({
+    default: m.Mazda3TeardownPage,
+  })),
+);
 const AtelierOfficeSimulationPage = lazy(() =>
   import("./features/atelier/AtelierOfficeSimulationPage").then((m) => ({
     default: m.AtelierOfficeSimulationPage,
@@ -510,6 +515,7 @@ function boardRoutes(streamlinedUiEnabled: boolean, combinedInboxTasksEnabled: b
       <Route path="u/:userSlug" element={<UserProfile />} />
       <Route path="design-guide" element={<DesignGuide />} />
       <Route path="design-studio" element={<AtelierDesignStudioPage />} />
+      <Route path="design-studio/mazda3" element={<Mazda3TeardownPage />} />
       <Route path="office-3d" element={<AtelierOfficeSimulationPage />} />
       <Route path="ai-office" element={<Navigate to="../office-3d" replace />} />
       <Route path="floorplan-import" element={<AtelierFloorPlanImportRoute />} />

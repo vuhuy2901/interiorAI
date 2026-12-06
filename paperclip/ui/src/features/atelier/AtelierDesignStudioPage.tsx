@@ -16,6 +16,7 @@ import {
   Sun,
   Sunset,
   X,
+  CarFront,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "@/lib/router";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
@@ -280,6 +281,7 @@ export function AtelierDesignStudioPage() {
           </span>
         </div>
         <div className="atelier-header-actions">
+          <Link to="/design-studio/mazda3" className="btn btn-sm" title="Mở mô hình Mazda 3 sedan 2020 có thể tháo lắp"><CarFront size={13} /> Mazda 3D</Link>
           <span className="atelier-estimate" title="Dự toán phần có giá, gồm giá tham khảo">{estimate?.total_is_complete === false ? 'Tạm tính: ' : ''}{estimate?.priced_line_count === 0 ? 'Chưa có giá' : formatVND(estimate?.total_vnd)}</span>
           <button type="button" className="btn btn-sm" data-testid="save-scene" onClick={() => void handleSaveScene()} disabled={Boolean(busyMessage)}><Save size={13} /> {busyMessage?.includes("lưu Scene") ? "Đang lưu" : "Lưu Scene"}</button>
           <button type="button" className="btn btn-sm" onClick={() => setRevisionDrawerOpen(true)}><History size={13} /> Rev #{project?.revision || 0}</button>
