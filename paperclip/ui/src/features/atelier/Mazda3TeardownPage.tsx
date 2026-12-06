@@ -124,7 +124,7 @@ export function Mazda3TeardownPage() {
       const rect = renderer.domElement.getBoundingClientRect();
       mouse.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(mouse, camera);
-      const hit = raycaster.intersectObjects(modelRef.current.children, true).find((result) => (result.object as THREE.Mesh).userData.part);
+      const hit = raycaster.intersectObjects(modelRef.current.children, true).find(({ object }) => object.visible && object.userData.part);
       if (!hit) return;
       const mesh = hit.object as THREE.Mesh;
       selectedRef.current = mesh;
@@ -181,7 +181,10 @@ export function Mazda3TeardownPage() {
         mesh.position.copy(origin).addScaledVector(vector, currentExplode);
       });
       if (modelRef.current) modelRef.current.scale.setScalar(currentScale);
-      if (highlight && selectedRef.current) highlight.update();
+      if (highlight) {
+        highlight.visible = selectedRef.current?.visible ?? false;
+        if (highlight.visible) highlight.update();
+      }
       controls.autoRotate = spinningRef.current;
       controls.update();
       renderer.render(scene, camera);
@@ -213,13 +216,16 @@ export function Mazda3TeardownPage() {
     };
   }, []);
 
+  const clearSelection = () => {
+    setSelected("");
+    selectedRef.current = null;
+  };
   const focusCar = () => {
     if (!cameraRef.current || !controlsRef.current) return;
     cameraRef.current.position.set(5.15, 3.15, -6.2);
     controlsRef.current.target.set(0, .72, 0);
     controlsRef.current.update();
-    setSelected("");
-    selectedRef.current = null;
+    clearSelection();
   };
   const toggleCategory = (category: Category) => setHidden((previous) => {
     const next = new Set(previous);
@@ -230,16 +236,31 @@ export function Mazda3TeardownPage() {
     setHidden(new Set());
     setHoodOpen(true);
     setExplode(0);
+    setSpinning(false);
     setActiveCategory("Powertrain");
+    clearSelection();
     cameraRef.current?.position.set(2.8, 2.8, -4.2);
     controlsRef.current?.target.set(0, .75, -1.45);
+    controlsRef.current?.update();
+  };
+  const inspectCabin = () => {
+    setHidden(new Set<Category>(["Body", "Glass_Lights", "Wheels_Brakes", "Powertrain", "Chassis_Suspension"]));
+    setHoodOpen(false);
+    setExplode(0);
+    setSpinning(false);
+    setActiveCategory("Cabin");
+    clearSelection();
+    cameraRef.current?.position.set(3.25, 3.15, -.95);
+    controlsRef.current?.target.set(0, .77, .12);
     controlsRef.current?.update();
   };
   const inspectFrame = () => {
     setHidden(new Set<Category>(["Body", "Glass_Lights", "Cabin"]));
     setHoodOpen(false);
     setExplode(0);
+    setSpinning(false);
     setActiveCategory("Chassis_Suspension");
+    clearSelection();
     cameraRef.current?.position.set(3.2, 2.1, -4.3);
     controlsRef.current?.target.set(0, .35, 0);
     controlsRef.current?.update();
@@ -289,7 +310,7 @@ export function Mazda3TeardownPage() {
             <div className="mazda-range-labels"><span>HOÀN CHỈNH</span><span>THÁO TUNG</span></div>
             <div className="mazda-action-row">
               <button type="button" onClick={() => { setHidden(new Set()); setHoodOpen(false); setExplode(100); }} disabled={loading || !!error}><Maximize2 size={15} /> Tháo toàn bộ</button>
-              <button type="button" onClick={() => { setHidden(new Set()); setHoodOpen(false); setExplode(0); }} disabled={loading || !!error}><RotateCcw size={15} /> Lắp lại</button>
+              <button type="button" onClick={() => { setHidden(new Set()); setHoodOpen(false); setExplode(0); focusCar(); }} disabled={loading || !!error}><RotateCcw size={15} /> Lắp lại</button>
             </div>
           </div>
           <div className="mazda-secondary-row">
@@ -298,13 +319,14 @@ export function Mazda3TeardownPage() {
             <button type="button" onClick={focusCar}><Focus size={15} />Góc nhìn gốc</button>
           </div>
           <div className="mazda-inspect-row">
-            <button type="button" onClick={inspectEngine} disabled={loading || !!error}>Xem khoang máy <span>↗</span></button>
-            <button type="button" onClick={inspectFrame} disabled={loading || !!error}>Xem khung gầm <span>↗</span></button>
+            <button type="button" onClick={inspectCabin} disabled={loading || !!error}>Khoang lái</button>
+            <button type="button" onClick={inspectEngine} disabled={loading || !!error}>Khoang máy</button>
+            <button type="button" onClick={inspectFrame} disabled={loading || !!error}>Khung gầm</button>
           </div>
           <div className="mazda-parts-heading"><span>KHÁM PHÁ CẤU TẠO</span><span>06 CỤM</span></div>
           <div className="mazda-categories">
             {CATEGORIES.map((category) => <div className={`mazda-category ${activeCategory === category.id ? "active" : ""}`} key={category.id}>
-              <button className="mazda-category-main" type="button" onClick={() => setActiveCategory(category.id)}><em>{category.number}</em><span>{category.label}</span><small>{counts[category.id] ?? "—"}</small></button>
+              <button className="mazda-category-main" type="button" onClick={() => { clearSelection(); setActiveCategory(category.id); }}><em>{category.number}</em><span>{category.label}</span><small>{counts[category.id] ?? "—"}</small></button>
               <button className="mazda-eye" type="button" aria-label={`${hidden.has(category.id) ? "Hiện" : "Ẩn"} ${category.label}`} onClick={() => toggleCategory(category.id)}>{hidden.has(category.id) ? <EyeOff size={15} /> : <Eye size={15} />}</button>
             </div>)}
           </div>
@@ -313,7 +335,7 @@ export function Mazda3TeardownPage() {
             <strong>{selected ? prettyName(selected) : groupName}</strong>
             {!selected && <div className="mazda-part-list">{activeParts.slice(0, 9).map((part) => <span key={part.name}>{prettyName(part.name)}</span>)}{activeParts.length > 9 && <span>+ {activeParts.length - 9} chi tiết khác</span>}</div>}
           </div>
-          <p className="mazda-disclaimer">Thân sedan minh họa tự dựng; chi tiết máy và gầm được ghép từ GLB tham chiếu bạn cung cấp. Không phải CAD Mazda chính hãng hay tài liệu sửa chữa.</p>
+          <p className="mazda-disclaimer">Thân sedan minh họa theo Mazda3. Máy và gầm từ GLB pickup tham chiếu. Ghế trước, vô lăng và mâm từ thư viện Mint (CC0).</p>
         </aside>
       </div>
     </main>
