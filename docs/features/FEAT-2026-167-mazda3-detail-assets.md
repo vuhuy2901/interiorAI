@@ -2,14 +2,14 @@
 
 | Trường | Giá trị |
 |---|---|
-| Trạng thái | FROZEN |
+| Trạng thái | CLOSED |
 | Phiên bản hợp đồng | 1.0 |
 | Owner | Codex |
 | Người chấp thuận | Người dùng, yêu cầu trực tiếp trong chat |
 | Ngày tạo | 2026-12-06 |
 | Frozen at | 2026-12-06, UTC+07 |
 | Revision bắt đầu | `5c2fb1f263318ec4a7b21dcc0b54c0adfd016b51` |
-| Revision cuối | Chờ xác minh |
+| Revision cuối | `654d8b755a299745d0fe8ea95d35796d6d593e48` |
 
 ## 1. Bối cảnh
 
@@ -44,9 +44,9 @@ Nâng chất lượng hình học nhìn thấy của khoang lái và của xe kh
 
 ## 6. Acceptance criteria
 
-- [ ] AC-01: Một GLB độc lập, chứa mesh và vật liệu ghế trước, vô lăng, mâm từ nguồn có giấy phép và ghi xuất xứ.
-- [ ] AC-02: Ghế trước có đệm và tựa lưng định hình, ghế sau có băng và tựa đầu bo cong. Mui, kính và hông ăn khớp hơn, cửa có mesh riêng.
-- [ ] AC-03: Viewer tải được GLB. Xem khoang lái, máy và gầm, tháo toàn bộ và lắp lại đều hoạt động, giữ chức năng tải tệp.
+- [x] AC-01: Một GLB độc lập, chứa mesh và vật liệu ghế trước, vô lăng, mâm từ nguồn có giấy phép và ghi xuất xứ.
+- [x] AC-02: Ghế trước có đệm và tựa lưng định hình, ghế sau có băng và tựa đầu bo cong. Mui, kính và hông ăn khớp hơn, cửa có mesh riêng.
+- [x] AC-03: Viewer tải được GLB. Xem khoang lái, máy và gầm, tháo toàn bộ và lắp lại đều hoạt động, giữ chức năng tải tệp.
 
 ## 7. Rủi ro, rollback và xác minh
 
@@ -68,8 +68,12 @@ Chưa có.
 
 ## 10. Implementation log và verification evidence
 
-Chờ triển khai.
+Sinh GLB 592 part, 21 ảnh nhúng. Bảy node chia sẻ ba mesh CC0. Kiểm tra Vite trong browser: ba góc quan sát, mức 100→0, URL tải và các vùng lắp ráp. Lần thử đầu bị chặn bởi trạng thái chọn chi tiết từ góc trước; đã xóa lựa chọn khi đổi góc và kiểm tra lại thành công. Production build của UI chạy thành công, sau đó tinh chỉnh hình học và xem lại GLB cuối trên Vite. SHA-256 GLB cuối `F41CAF402CBFF2E5E575D5B7D90C61A96B5D9F20C45052F299F453D9AF20C752`.
+
+- Ghế trước: https://mint.gg/free-3d-models/car-front-seat
+- Vô lăng: https://mint.gg/free-3d-models/car-steering-wheel
+- Mâm: https://mint.gg/free-3d-models/alloy-wheel-rim
 
 ## 11. Kết quả và đóng chức năng
 
-Chờ xác minh.
+Đóng ngày 2026-12-06 sau kiểm tra. Thân là bản minh họa theo Mazda, máy và khung từ tệp pickup. Mẫu Sketchfab đúng đời cần xác thực nên không nằm trong revision này. Rollback về revision bắt đầu.

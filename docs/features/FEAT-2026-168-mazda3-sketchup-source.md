@@ -2,13 +2,13 @@
 
 | Trường | Giá trị |
 |---|---|
-| Trạng thái | FROZEN |
+| Trạng thái | CLOSED |
 | Phiên bản hợp đồng | 1.1 |
 | Owner | Codex |
 | Người chấp thuận | Người dùng qua yêu cầu dùng đúng tệp đính kèm |
 | Ngày tạo / Frozen at | 2026-12-06, UTC+07 |
 | Revision bắt đầu | `654d8b755a299745d0fe8ea95d35796d6d593e48` |
-| Revision cuối | Chờ xác minh |
+| Revision cuối | `e7789c84d3dc10706a280f15460a0e9713355177` |
 
 ## 1. Bối cảnh và mục tiêu
 
@@ -26,9 +26,9 @@ Người dùng cung cấp `Mazda+3.skp` và yêu cầu mô hình giống nguyên
 
 ## 4. Tiêu chí và cách kiểm tra
 
-- [ ] AC-01: GLB của mẫu đính kèm tải được trong viewer và là xe mặc định. Kiểm tra số mesh, vật liệu, kích thước và hình dáng thực tế trên trình duyệt.
-- [ ] AC-02: Có thể tách và lắp các cụm thực sự có trong SKP. Khi ở 0%, mô hình trở về đúng các vị trí lắp sau chuyển đổi.
-- [ ] AC-03: Nút tải gửi đúng bản đang xem, người dùng phân biệt mẫu gốc và mô hình minh họa bổ sung nếu nguồn SKP thiếu máy/gầm.
+- [x] AC-01: GLB của mẫu đính kèm tải được trong viewer và là xe mặc định. Kiểm tra số mesh, vật liệu, kích thước và hình dáng thực tế trên trình duyệt.
+- [x] AC-02: Có thể tách và lắp các cụm thực sự có trong SKP. Khi ở 0%, mô hình trở về đúng các vị trí lắp sau chuyển đổi.
+- [x] AC-03 theo CR-001: Một GLB chứa cả hình học SKP và cụm cơ khí minh họa, trình xem có góc khoang máy và khung gầm.
 
 ## 5. Rủi ro và rollback
 
@@ -51,4 +51,11 @@ Codex đóng băng phạm vi và tiêu chí ngày 2026-12-06 trước khi thay �
 
 ## 7. Verification evidence và kết quả
 
-Chờ chuyển đổi và kiểm tra.
+| Kiểm tra | Kết quả |
+|---|---|
+| Chuyển SKP phiên bản 26.1.194 bằng OpenSKP 1.8.0 | Gọi export lần đầu trước parse báo lỗi; bổ sung parse, chuyển thành công. 64 cụm nguồn, kích thước 4,554 × 2,016 × 1,419 m (dài × rộng × cao). Các nhóm nền bị loại khỏi GLB. |
+| Kiểm tra binary GLB | 534 cụm: 64 từ SketchUp và 470 chi tiết từ pickup. Có 228 phần máy/truyền động, 247 phần gầm (242 tham chiếu + 5 nguồn), 8 bánh/mâm. SHA-256 `8a58197369233393427a76903a1d59dbc4fdd7a2bf43fc20ea1aab9f790221b6`. |
+| Browser | Dáng lắp kín đối chiếu thumbnail trong SKP, thấy máy dưới ca pô. Gầm lần đầu bị tấm sàn nguồn che; ẩn tấm che trong góc gầm và xác nhận nhìn thấy khung, trục và truyền động. Tháo 100%, lắp 0%, kiểm tra đúng tên tệp tải `mazda3-sketchup.glb`. |
+| Build | `pnpm --filter @paperclipai/ui build` thành công. GLB trong thư mục dist có cùng SHA-256. |
+
+Đóng ngày 2026-12-06. Nguồn đặt tên nhóm xe “2014 Mazda 3”. Thân, bánh và khoang lái chuyển từ SKP, phần máy và nhiều chi tiết gầm căn từ pickup. Khoang lái trong nguồn là một nhóm, không phân thành ghế riêng. Rollback về revision bắt đầu.
