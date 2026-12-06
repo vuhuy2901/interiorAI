@@ -8,7 +8,7 @@
 | Người chấp thuận | Người dùng báo màn hình quá cao, xuyên kính qua ảnh |
 | Ngày tạo / Frozen at | 2026-12-06 |
 | Revision bắt đầu | a823084a |
-| Revision cuối | Chưa có |
+| Revision cuối | d5e8574357151fa11815293d6648a838a4eaea13 |
 
 ## 1. Bối cảnh
 Màn hình trung tâm bổ sung ở Y=1.016, Z=-.89 lộ ra ngoài kính chắn gió khi nhìn ngang. Cần căn theo kính nguồn thực tế.
@@ -47,3 +47,5 @@ Chưa đóng.
 - PASS 538 parts finite/index bounds; đúng 6 node thay hình học/transform, 532 node khác và toàn bộ image payload giữ nguyên. SHA256 GLB `102d8e6459d6c3e8427149f6c28970934f5258c984812654eff4fbf53d6382d5`. Downloads cập nhật.
 - Chrome đã tải bản mới, ảnh góc trước thấy màn hình trong cabin; cửa sổ hẹp và người dùng đang thao tác nên chưa tái tạo đủ góc ảnh ngang ban đầu. Giữ VERIFYING cho nghiệm thu ảnh cận; không coi phép đo là xác nhận thẩm mỹ mọi góc.
 - Không thay UI nên không chạy lại build UI cho riêng sửa model. Generator/converter chạy thành công; diff check sẽ ghi tại commit.
+
+- Exact tested implementation revision: `d5e8574357151fa11815293d6648a838a4eaea13`; diff check PASS.

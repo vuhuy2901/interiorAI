@@ -417,7 +417,7 @@ export function Mazda3TeardownPage() {
         <section className={`mazda-stage ${selected ? "has-selection" : ""}`} aria-label="Mô hình Mazda 3 ba chiều">
           <div ref={mountRef} className="mazda-canvas" />
           <svg className="mazda-tag-wires" aria-hidden="true"><path ref={tagWireRef} /><circle ref={tagDotRef} r="5" /></svg>
-          {selectedPart && <div ref={tagRef} className="mazda-part-tag" role="region" aria-label="Linh kiện đang chọn">
+          {selectedPart && <div ref={tagRef} data-part={selectedPart.name} className="mazda-part-tag" role="region" aria-label="Linh kiện đang chọn">
             <div className="mazda-tag-top"><span><Layers3 size={12} />{selectedPart.info.assembly}</span><button type="button" onClick={clearSelection} aria-label="Bỏ chọn linh kiện"><X size={15} /></button></div>
             <strong>{selectedPart.info.title}</strong>
             <div className="mazda-tag-bottom"><span>{selectedPart.info.position || selectedPart.info.group}</span><button type="button" onClick={focusSelected}><Crosshair size={13} />Xem gần</button></div>

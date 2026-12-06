@@ -3,7 +3,7 @@
 | Trường | Giá trị |
 |---|---|
 | Trạng thái | VERIFYING |
-| Phiên bản hợp đồng | 1.1 |
+| Phiên bản hợp đồng | 1.2 |
 | Owner | Codex |
 | Người chấp thuận | Người dùng yêu cầu nhấn linh kiện có tag, tên và bộ phận, giao diện đẹp |
 | Ngày tạo / Frozen at | 2026-12-06 |
@@ -64,3 +64,17 @@ Chưa đóng.
 - Implementation delivered; remain VERIFYING for complete manual interaction acceptance. No outstanding known implementation failure in focused checks. Existing FEAT-170/171/172 visual acceptance remains separate.
 
 - Exact implementation revision tested above: `7ab039b2643c33dd5290422faca308a0905fc270`. Following commit only records this evidence; no behavior changes.
+
+### CR-002 — Trượt ngang rõ ràng, bắt đầu sau khi tag đã mount
+- Phản hồi người dùng: chưa thấy animation, tag vẫn xuất hiện trực diện; yêu cầu trượt ra hiện đại hơn. Bản 420 ms scale/fade trước chưa đạt kỳ vọng, giữ bằng chứng này.
+- Chấp thuận: yêu cầu trực tiếp ngày 2026-12-06. Version 1.2 FROZEN trước chỉnh.
+- Thay AC-05 về hình thức: bỏ zoom; đường nối vươn ra trước, bảng tên mở ngang bằng clip/translate trong khoảng 760 ms. Chỉ bắt đầu tính thời gian khi DOM tag của đúng linh kiện đã sẵn sàng và điểm neo trong viewport. Tự chạy lại khi đổi/chọn lại linh kiện; reduced-motion hiện ngay.
+- Lý do kỹ thuật: mốc thời gian cũ bắt đầu trước React commit và material work, có thể mất phần lớn hiệu ứng khi frame chậm; khoảng cách trượt 28 px quá ngắn. Tăng khoảng cách mục tiêu và kiểm thử delayed mount, thay nội dung, hai hướng trái/phải.
+- Scope chỉ controller/catalog/tag attribute và test, không sửa phần xe vừa căn.
+
+### CR-002 implementation / verification
+- Bỏ scale, tăng khoảng cách neo mục tiêu từ 28 lên 72 px. Đường nối vươn trong 260 ms; bảng đợi 140 ms rồi trượt và mở clip ngang trong 620 ms, hai hướng theo vị trí trong viewport. Panel chỉ nhận pointer sau khi hiệu ứng xong.
+- Mốc bắt đầu chuyển sang frame đầu có DOM `data-part` khớp linh kiện và điểm neo trong viewport. Không tiêu hao animation budget trong lúc React chưa mount hoặc vẫn có nội dung linh kiện trước.
+- PASS 9 Vitest tests trên model 538 parts, bổ sung delayed mount/old-card guard, chọn lại, connector lead-in, 50%/100% clip, vị trí trượt chính xác và reduced-motion. Targeted TypeScript PASS.
+- PASS UI build 13.73 s (`%TEMP%/mazda3-skp-import/build173-slide.log`), diff check PASS. Token gates vẫn 151 lỗi trước đó ngoài atelier (93/47/11); không phát sinh lỗi trong các file sửa.
+- Bằng chứng timed controller, chưa có quay/chụp live animation đủ các frame. Giữ VERIFYING cho nghiệm thu hình thức; không xóa phản hồi CR-002 về bản trước.

@@ -47,6 +47,6 @@ export function describePart(name: string, category: PartCategory, extras: { doo
   return { title, assembly, group: group.label, position, description, sourceName: name, identified: !!exact[name] || !!family, search: normalizePartSearch([title,assembly,group.label,position,name].join(" ")) };
 }
 export function placePartTag(x: number, y: number, width: number, height: number, tagWidth: number, tagHeight: number) {
-  const inset=12, left=x+28+tagWidth>width-inset ? x-tagWidth-28 : x+28;
+  const inset=12, gap=72, left=x+gap+tagWidth>width-inset ? x-tagWidth-gap : x+gap;
   return { left: Math.max(inset,Math.min(left,width-tagWidth-inset)), top: Math.max(inset,Math.min(y-tagHeight/2,height-tagHeight-inset)) };
 }
