@@ -117,7 +117,7 @@ export function Mazda3TeardownPage() {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = .055;
-    controls.minDistance = 2.8;
+    controls.minDistance = 1.1;
     controls.maxDistance = 19;
     controls.maxPolarAngle = Math.PI * .49;
     controls.target.set(0, .72, 0);
@@ -191,6 +191,10 @@ export function Mazda3TeardownPage() {
         object.position.copy(origin).addScaledVector(vector, currentExplode);
       });
       if (modelRef.current) modelRef.current.scale.setScalar(currentScale);
+      // Lower the stage with the chassis so detached parts stay visible.
+      floor.position.y = -.034 - currentExplode * .9;
+      ring.position.y = floor.position.y + .009;
+      grid.position.y = floor.position.y + .004;
       if (highlight) {
         highlight.visible = selectedRef.current?.visible ?? false;
         if (highlight.visible) highlight.update();
@@ -214,7 +218,10 @@ export function Mazda3TeardownPage() {
         const mesh = node as THREE.Mesh;
         mesh.geometry.dispose();
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        materials.forEach((material) => material.dispose());
+        materials.forEach((material) => {
+          for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+          material.dispose();
+        });
       });
       modelRef.current = null;
       partsRef.current = [];
@@ -260,8 +267,8 @@ export function Mazda3TeardownPage() {
     setSpinning(false);
     setActiveCategory("Cabin");
     clearSelection();
-    cameraRef.current?.position.set(3.25, 3.15, -.95);
-    controlsRef.current?.target.set(0, .77, .12);
+    cameraRef.current?.position.set(1.85, 2.2, 2.65);
+    controlsRef.current?.target.set(0, .78, -.3);
     controlsRef.current?.update();
   };
   const inspectFrame = () => {
@@ -319,7 +326,7 @@ export function Mazda3TeardownPage() {
             <input aria-label="Mức tháo rời" type="range" min="0" max="100" value={explode} onChange={(event) => setExplode(Number(event.target.value))} style={{ "--range-progress": `${explode}%` } as React.CSSProperties} />
             <div className="mazda-range-labels"><span>HOÀN CHỈNH</span><span>THÁO TUNG</span></div>
             <div className="mazda-action-row">
-              <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); setExplode(100); }} disabled={loading || !!error}><Maximize2 size={15} /> Tháo toàn bộ</button>
+              <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); setExplode(100); focusCar(); }} disabled={loading || !!error}><Maximize2 size={15} /> Tháo toàn bộ</button>
               <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); setExplode(0); focusCar(); }} disabled={loading || !!error}><RotateCcw size={15} /> Lắp lại</button>
             </div>
           </div>
@@ -345,7 +352,7 @@ export function Mazda3TeardownPage() {
             <strong>{selected ? prettyName(selected) : groupName}</strong>
             {!selected && <div className="mazda-part-list">{activeParts.slice(0, 9).map((part) => <span key={part.name}>{prettyName(part.name)}</span>)}{activeParts.length > 9 && <span>+ {activeParts.length - 9} chi tiết khác</span>}</div>}
           </div>
-          <p className="mazda-disclaimer">Thân và khoang lái từ Mazda+3.skp. Cụm máy, truyền động và chi tiết gầm ghép từ tệp pickup tham chiếu để minh họa tháo lắp.</p>
+          <p className="mazda-disclaimer">Thân xe từ Mazda+3.skp; máy và gầm từ traditional_car_chassis.glb. Nội thất bổ sung ghế, vô lăng, màn hình và điều hòa. Mô hình ghép minh họa, không phải bản CAD chính hãng.</p>
         </aside>
       </div>
     </main>

@@ -190,6 +190,39 @@ def normalize_model(doc, binary):
     return (high - low) / 1000
 
 
+def compact_materials(doc, binary):
+    """Remove unused source resources and deduplicate identical embedded images."""
+    primitives = [p for mesh in doc["meshes"] for p in mesh["primitives"]]
+    used = sorted({p["material"] for p in primitives if "material" in p})
+    mapping = {old:new for new,old in enumerate(used)}
+    doc["materials"] = [doc["materials"][i] for i in used]
+    for p in primitives:
+        if "material" in p: p["material"] = mapping[p["material"]]
+    references = []
+    def visit(value):
+        if not isinstance(value, dict): return
+        for key, item in value.items():
+            if key.lower().endswith("texture") and isinstance(item, dict) and "index" in item:
+                references.append(item)
+            else: visit(item)
+    for material in doc["materials"]: visit(material)
+    used = sorted({ref["index"] for ref in references})
+    mapping = {old:new for new,old in enumerate(used)}
+    doc["textures"] = [doc.get("textures", [])[i] for i in used]
+    for ref in references: ref["index"] = mapping[ref["index"]]
+    images, hashes = [], {}
+    for texture in doc["textures"]:
+        image = doc["images"][texture["source"]]
+        view = doc["bufferViews"][image["bufferView"]]
+        start = view.get("byteOffset", 0)
+        digest = hashlib.sha256(binary[start:start+view["byteLength"]]).hexdigest()
+        if digest not in hashes:
+            hashes[digest] = len(images)
+            images.append(image)
+        texture["source"] = hashes[digest]
+    doc["images"] = images
+
+
 def keep_referenced_geometry(doc, binary):
     """Discard buffer ranges for the excluded background and unsplit wheel sets."""
     primitives = [p for mesh in doc["meshes"] for p in mesh["primitives"]]
@@ -220,16 +253,12 @@ def keep_referenced_geometry(doc, binary):
     return output
 
 
-def add_reference_mechanics(doc, binary, donor_file):
-    """Add only mechanical meshes from the user's reference pickup GLB."""
+def merge_parts(doc, binary, donor_file, metadata=None):
+    """Merge a baked GLB, preserving embedded textures and node transforms."""
     donor, donor_binary = read_container(donor_file.read_bytes())
-    donor_parts = [(node, mechanical_category(node.get("name", ""))) for node in donor["nodes"] if "mesh" in node]
-    donor_parts = [(node, category) for node, category in donor_parts if category]
-    counts = defaultdict(int)
-    for _, category in donor_parts:
-        counts[category] += 1
-    if counts["Powertrain"] < 100 or counts["Chassis_Suspension"] < 100:
-        raise ValueError("Expected the engine and frame parts from the supplied pickup GLB")
+    donor_parts = [(node, (metadata or {}).get(node.get("name"), node.get("extras", {})))
+                   for node in donor["nodes"] if "mesh" in node]
+    donor_parts = [(node, extras) for node, extras in donor_parts if extras.get("part")]
     primitives = [
         p for node, _ in donor_parts for p in donor["meshes"][node["mesh"]]["primitives"]
     ]
@@ -272,18 +301,8 @@ def add_reference_mechanics(doc, binary, donor_file):
     for material in used_materials:
         copy_index("materials", material)
 
-    parents = {"Powertrain": [], "Chassis_Suspension": []}
-    for node, category in donor_parts:
-        source_mesh = donor["meshes"][node["mesh"]]
-        mesh = deepcopy(source_mesh)
-        position_accessor = donor["accessors"][source_mesh["primitives"][0]["attributes"]["POSITION"]]
-        center = (np.asarray(position_accessor["min"]) + position_accessor["max"]) / 2
-        left_right = float(np.sign(center[0])) if abs(center[0]) > .08 else 0
-        front_rear = float(np.sign(center[2])) if abs(center[2]) > .24 else 0
-        if category == "Powertrain":
-            explode = [left_right*.42, 1.08, front_rear*.80]
-        else:
-            explode = [left_right*.62, -.63, front_rear*.46]
+    for node, extras in donor_parts:
+        mesh = deepcopy(donor["meshes"][node["mesh"]])
         for p in mesh["primitives"]:
             p["attributes"] = {name: copy_index("accessors", i) for name, i in p["attributes"].items()}
             p["indices"] = copy_index("accessors", p["indices"])
@@ -291,38 +310,26 @@ def add_reference_mechanics(doc, binary, donor_file):
                 p["material"] = copy_index("materials", p["material"])
         mesh_index = len(doc["meshes"])
         doc["meshes"].append(mesh)
-        parents[category].append(len(doc["nodes"]))
-        doc["nodes"].append({
-            **node, "name": "Reference_" + node["name"].replace(" ", "_"), "mesh": mesh_index,
-            "extras": {"part": True, "category": category, "explode": explode, "referenceMechanics": True},
-        })
-
-    for category, children in parents.items():
         doc["scenes"][0]["nodes"].append(len(doc["nodes"]))
-        # Pickup's positive Z points forward; the SketchUp car points toward negative Z.
-        translation = [0, -.01, -.20] if category == "Powertrain" else [0, -.011, 0]
-        scale = [.87, .68, .78] if category == "Powertrain" else [.92, .62, .78]
-        doc["nodes"].append({
-            "name": "Reference_mechanics_" + category, "rotation": [0, 1, 0, 0],
-            "translation": translation, "scale": scale, "children": children,
-        })
+        doc["nodes"].append({**node, "mesh": mesh_index, "extras": extras})
+
+
+def add_reference_mechanics(doc, binary, donor_file):
+    from mazda_chassis import prepare_chassis
+    with TemporaryDirectory() as temp:
+        prepared = Path(temp) / "chassis.glb"
+        metadata, counts = prepare_chassis(donor_file, prepared)
+        merge_parts(doc, binary, prepared, metadata)
     doc["asset"]["extras"]["mechanicsSource"] = donor_file.name
-    return dict(counts)
-
-
-def mechanical_category(name):
-    if name.startswith(("Engine component", "Drivetrain component")):
-        return "Powertrain"
-    if name.startswith("Chassis component"):
-        return "Chassis_Suspension"
-    return None
+    return counts
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--mechanics", type=Path, help="Optional reference pickup GLB for engine and chassis")
+    parser.add_argument("--mechanics", type=Path, help="User supplied traditional_car_chassis.glb")
+    parser.add_argument("--cabin", type=Path, help="Detailed replacement cabin GLB")
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         raw = Path(temp) / "source.glb"
@@ -336,8 +343,26 @@ def main():
         "sourceComponent": "2014 Mazda 3", "lengthM": float(size[0]),
     }
     counts = add_reference_mechanics(doc, binary, args.mechanics) if args.mechanics else {}
+    replaced = {"Original_cabin"} if args.cabin else set()
+    if args.mechanics:
+        replaced.update({"Original_underbody", "Rear_underbody", "Rear_underbody_cover", "Exhaust", "Fuel_tank"})
+    if replaced:
+        removed = {i for i,n in enumerate(doc["nodes"]) if n["name"] in replaced}
+        doc["scenes"][0]["nodes"] = [i for i in doc["scenes"][0]["nodes"] if i not in removed]
+        # Keep node indices stable, but delete obsolete geometry instead of shipping hidden duplicates.
+        for i in removed:
+            doc["nodes"][i] = {"name": "Replaced_source_component"}
+        used = sorted({n["mesh"] for n in doc["nodes"] if "mesh" in n})
+        mesh_map = {old:new for new,old in enumerate(used)}
+        doc["meshes"] = [doc["meshes"][i] for i in used]
+        for n in doc["nodes"]:
+            if "mesh" in n: n["mesh"] = mesh_map[n["mesh"]]
+    if args.cabin:
+        merge_parts(doc, binary, args.cabin)
+        doc["asset"]["extras"]["cabinSource"] = "Custom cabin with Mint CC0 seats and steering wheel"
+    compact_materials(doc, binary)
     args.output.write_bytes(write_container(doc, keep_referenced_geometry(doc, binary)))
-    print(f"64 SketchUp parts; reference mechanical parts: {counts}; vehicle dimensions (L/H/W): {size.round(3)} m")
+    print(f"Reference mechanical parts: {counts}; vehicle dimensions (L/H/W): {size.round(3)} m")
 
 
 if __name__ == "__main__":
