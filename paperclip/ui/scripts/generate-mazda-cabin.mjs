@@ -1,4 +1,4 @@
-/** Detailed cabin supplement for Mazda+3.skp. Generate screen artwork before running. */
+/** Detailed cabin supplement for Mazda+3.skp. Pass an optional custom artwork directory after the output path. */
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -483,6 +483,7 @@ rounded('Trunk_lamp_housing',[.055,.028,.012],.006,[.39,.945,1.68],mats.blackTri
 rounded('Trunk_lamp_lens',[.043,.016,.014],.004,[.39,.945,1.687],glow,[0,0,0],[.4,1.1,.8])
 rounded('Trunk_lid_pull_handle',[.095,.022,.027],.008,[.27,.75,2.132],mats.blackTrim,[0,0,0],[0,1.05,.85])
 const sourceDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../assets/source')
+const artworkDir = process.argv[3] || path.join(sourceDir, 'mazda-screen-art')
 const source=filename=>fs.readFile(path.join(sourceDir,filename))
 root.traverse(n=>{if(n.isMesh&&!n.geometry.index) n.geometry.setIndex(Array.from({length:n.geometry.attributes.position.count},(_,i)=>i))})
 let data=Buffer.from(await new GLTFExporter().parseAsync(root,{binary:true}))
@@ -493,7 +494,7 @@ for(const [filename,slug,placements] of [
 // Embed screen artwork: the exported GLB remains self-contained, including its displays.
 const packed=decodeGlb(data); let binary=packed.bin; const doc=packed.json
 for(const name of screenNames) {
- const bytes=await fs.readFile(path.join(process.env.TEMP,'mazda3-skp-import',name+'.png'))
+ const bytes=await fs.readFile(path.join(artworkDir,name+'.png'))
  const view=doc.bufferViews.length
  doc.bufferViews.push({buffer:0,byteOffset:binary.length,byteLength:bytes.length})
  binary=Buffer.concat([binary,bytes,Buffer.alloc((4-bytes.length%4)%4)])
