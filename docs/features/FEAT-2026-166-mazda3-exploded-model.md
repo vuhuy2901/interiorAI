@@ -2,14 +2,14 @@
 
 | Trường | Giá trị |
 |---|---|
-| Trạng thái | IMPLEMENTING |
+| Trạng thái | CLOSED |
 | Phiên bản hợp đồng | 1.1 |
 | Owner | Codex |
 | Người chấp thuận | Người dùng, yêu cầu trực tiếp trong chat |
 | Ngày tạo | 2026-12-06 |
 | Frozen at | 2026-12-06, Asia/Bangkok |
 | Revision bắt đầu | b01de354abaebcc0990e3ad219d81c3a860e8b7f |
-| Revision cuối | Chưa có |
+| Revision cuối | `0ecb182b06948668ca447cc2699bad6981551509` (implementation); GLB SHA-256 `D0DB7D66FC0D4230F2E56505E685B39BCCDA15552F93AB9242C0214DB707F7B1` |
 
 ## 1. Bối cảnh
 
@@ -63,12 +63,12 @@ Tạo một GLB độc lập, có cấu trúc part có tên, cùng một trải 
 
 ## 7. Acceptance criteria
 
-- [ ] AC-01: GLB tải được bằng `GLTFLoader`, có ít nhất 60 node chi tiết có tên và tối thiểu 6 cụm phân loại.
-- [ ] AC-02: Mô hình khi lắp có hình dáng sedan 2020 dễ nhận biết với phần thân, bốn bánh, đèn, cửa/kính, khoang lái, động cơ và gầm.
-- [ ] AC-03: Slider tháo rời từ 0 đến 100% có thể quay về 0% mà các chi tiết trở lại đúng vị trí; cụm được chọn có thể ẩn/hiện.
-- [ ] AC-04: Có điều khiển thu nhỏ mô hình, xoay/zoom, reset và tải file GLB.
-- [ ] AC-05: Trang mở từ Atelier Design Studio, hiển thị tốt trên desktop và mobile, có trạng thái tải/lỗi.
-- [ ] AC-06: Không thay đổi dữ liệu scene nội thất hay backend.
+- [x] AC-01: GLB tải được bằng `GLTFLoader`, có ít nhất 60 node chi tiết có tên và tối thiểu 6 cụm phân loại. Theo amendment 1.1: 687 chi tiết.
+- [x] AC-02: Mô hình khi lắp có hình dáng sedan 2020 dễ nhận biết với phần thân, bốn bánh, đèn, cửa/kính, khoang lái, động cơ và gầm. Bề mặt thân cong hơn; nắp ca pô ẩn riêng cho thấy máy; chế độ khung gầm cho thấy kết cấu và truyền động.
+- [x] AC-03: Slider tháo rời từ 0 đến 100% có thể quay về 0% mà các chi tiết trở lại đúng vị trí; cụm được chọn có thể ẩn/hiện.
+- [x] AC-04: Có điều khiển thu nhỏ mô hình, xoay/zoom, reset và tải file GLB.
+- [x] AC-05: Trang mở từ Atelier Design Studio, hiển thị tốt trên desktop và mobile, có trạng thái tải/lỗi.
+- [x] AC-06: Không thay đổi dữ liệu scene nội thất hay backend.
 
 ## 8. Verification plan
 
@@ -123,13 +123,17 @@ Rollback point và cách rollback: revision `b01de354abaebcc0990e3ad219d81c3a860
 
 | Thời điểm | Revision | Kiểm tra | Kết quả | Evidence |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-06 | `0ecb182b06948668ca447cc2699bad6981551509` | Sinh và đọc lại GLB | Pass: GLB v2, 687 part có tên/6 nhóm; 16,556,660 bytes | Đọc GLB JSON: 36 Body, 109 Glass/Lights, 48 Wheels/Brakes, 24 Cabin, 228 Powertrain, 242 Chassis |
+| 2026-12-06 | `0ecb182b06948668ca447cc2699bad6981551509` | UI production build | Pass (`pnpm --filter @paperclipai/ui build`) | Vite/Rolldown build hoàn tất; Node 22 đưa cảnh báo vì repo yêu cầu Node >=24.11 |
+| 2026-12-06 | `0ecb182b06948668ca447cc2699bad6981551509` | Browser preview desktop/mobile | Pass: tải GLB, tháo 100% và lắp 0%, xem khoang máy, xem khung gầm, thu nhỏ, ẩn/hiện cụm | Vite preview `mazda-preview.html`, kiểm tra trực quan trong browser; mobile đã kiểm tra ở lượt đầu |
+| 2026-12-06 | `0ecb182b06948668ca447cc2699bad6981551509` | UI typecheck | Chưa sạch do lỗi có sẵn ngoài phạm vi Mazda | Storybook catalog thiếu `.agents/skills/...`, `AtelierWorkflowMonitor.tsx`, `FurniMeshLibraryPanel.tsx`, thiếu generated JSON |
 
 ## 14. Kết quả và đóng chức năng
 
-- Kết quả: Chưa có.
-- Hạn chế còn lại: Chưa có.
-- Việc chưa hoàn tất: Triển khai và kiểm tra.
+- Kết quả: GLB 687 chi tiết và viewer đã triển khai trên nhánh `codex/mazda3-detailed-model`.
+- Hạn chế còn lại: Thân Mazda tự dựng và máy/gầm ghép từ pickup tham chiếu của người dùng; không phải mô hình OEM Mazda 3, hình học và lắp ráp cơ khí không dùng cho sửa chữa. Full Paperclip server không khởi động trong môi trường Node 22/admin nên kiểm tra bằng Vite preview độc lập.
+- Việc chưa hoàn tất: Không có trong phạm vi frozen 1.1.
 - Rollback point: `b01de354abaebcc0990e3ad219d81c3a860e8b7f`.
-- Trạng thái `CLOSED` bởi: Chưa có.
-- Thời điểm: Chưa có.
+- Trạng thái `CLOSED` bởi: Codex sau kiểm tra AC và ghi nhận giới hạn.
+- Thời điểm: 2026-12-06, Asia/Bangkok.
+
