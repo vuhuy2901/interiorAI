@@ -8,7 +8,7 @@
 | Người chấp thuận | Người dùng yêu cầu nhấn linh kiện có tag, tên và bộ phận, giao diện đẹp |
 | Ngày tạo / Frozen at | 2026-12-06 |
 | Revision bắt đầu | e08a9dba (HEAD trước triển khai) |
-| Revision cuối | 7ab039b2643c33dd5290422faca308a0905fc270 |
+| Revision cuối | 89aeec7b15faf8c6c0e8dce14f98634d84cd24a2 (CR-002) |
 
 ## 1. Bối cảnh
 Viewer đã raycast chọn linh kiện nhưng chỉ có hộp vàng và tên node thô trong panel phía dưới; chưa có tag trên xe hoặc thông tin phân cấp dễ hiểu.
@@ -78,3 +78,5 @@ Chưa đóng.
 - PASS 9 Vitest tests trên model 538 parts, bổ sung delayed mount/old-card guard, chọn lại, connector lead-in, 50%/100% clip, vị trí trượt chính xác và reduced-motion. Targeted TypeScript PASS.
 - PASS UI build 13.73 s (`%TEMP%/mazda3-skp-import/build173-slide.log`), diff check PASS. Token gates vẫn 151 lỗi trước đó ngoài atelier (93/47/11); không phát sinh lỗi trong các file sửa.
 - Bằng chứng timed controller, chưa có quay/chụp live animation đủ các frame. Giữ VERIFYING cho nghiệm thu hình thức; không xóa phản hồi CR-002 về bản trước.
+
+- Exact CR-002 implementation revision: `89aeec7b15faf8c6c0e8dce14f98634d84cd24a2`. Following documentation-only commit records this hash.
