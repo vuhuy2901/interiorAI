@@ -8,7 +8,7 @@
 | Người chấp thuận | Người dùng yêu cầu mở cốp và xem bên trong |
 | Ngày tạo / Frozen at | 2026-12-06 |
 | Revision bắt đầu | 3dcd446b46d3b0fbe05a07f637f09c5c5555b0e5 + thay đổi FEAT-170/171 đang có |
-| Revision cuối | Chưa có |
+| Revision cuối | 1584cb450607916537712e6d021cdbf6989b4e9d (implementation checkpoint; còn nghiệm thu ảnh) |
 
 ## 1. Bối cảnh
 Đã có cửa/bánh chuyển động. Cốp nguồn là node riêng nhưng chưa có bản lề, điều khiển hay khoang hành lý kín.
@@ -51,3 +51,5 @@ Chưa đóng.
 - GLB 42,937,408 bytes, SHA256 `bc99687e65530671faf41cfa0e32bdc45b5b347f40e6bad65b7f1bfe499bcf4c`. Đã cập nhật bản Downloads `mazda3_gam_moi_noi_that_chi_tiet.glb`.
 - Native Chrome tải thành công bản 538 chi tiết và hai nút cốp. Đã quan sát xe đóng từ phía sau. Kiểm thử mở/đóng và góc nhìn khoang chưa hoàn tất: công cụ liên tục báo `user input was detected in this window`; dừng can thiệp để người dùng tiếp tục thao tác. Không coi ảnh nội thất cốp/motion đã xác minh.
 - Giữ VERIFYING, chưa CLOSED vì còn nghiệm thu hình ảnh AC-01/02/03. Mô hình ghép minh họa, không phải CAD OEM.
+
+- Revision implementation kiểm tra và bàn giao: `1584cb450607916537712e6d021cdbf6989b4e9d`. Commit kế tiếp chỉ ghi bằng chứng này; chưa CLOSED.

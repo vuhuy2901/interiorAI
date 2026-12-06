@@ -8,7 +8,7 @@
 | Người chấp thuận | Người dùng yêu cầu thêm nội thất, mở cửa và bánh chuyển động |
 | Ngày tạo / Frozen at | 2026-12-06 |
 | Revision bắt đầu | 3dcd446b46d3b0fbe05a07f637f09c5c5555b0e5 |
-| Revision cuối | Chưa có |
+| Revision cuối | 1584cb450607916537712e6d021cdbf6989b4e9d (implementation checkpoint; còn nghiệm thu ảnh) |
 
 ## 1. Bối cảnh
 Viewer mới có tháo rời toàn bộ; người dùng yêu cầu thêm mở cửa và chuyển động bánh. Kính/gương nguồn đang gộp nhiều bên nên cần tách để đi theo cửa.
@@ -75,3 +75,5 @@ Chưa đóng.
 - FEAT-170 CR-002: sleeve chrome dài .03 m, mép ngoài Z=2.1335; chưa nghiệm thu ảnh cận cuối riêng.
 - FEAT-171 CR-002: bổ sung thành đứng xuống Y=.205 dọc hai bậc và bốn endcap. Bản build trước cốp PASS 12.54 s. Lượt chụp ảnh cuối bị người dùng Escape, không coi ảnh khe sàn đã đạt. Lượt hiện tại native Chrome bị thao tác người dùng xen vào; chưa hoàn tất kiểm ảnh sau cùng.
 - Giữ trạng thái chưa đóng, bảo lưu các phản hồi thất bại và yêu cầu nghiệm thu còn lại.
+
+- Revision implementation kiểm tra và bàn giao: `1584cb450607916537712e6d021cdbf6989b4e9d`. Commit kế tiếp chỉ ghi bằng chứng này; chưa CLOSED.

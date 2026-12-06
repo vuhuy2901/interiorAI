@@ -8,7 +8,7 @@
 | Người chấp thuận | Yêu cầu trực tiếp của người dùng kèm hai ảnh lỗi |
 | Ngày tạo / Frozen at | 2026-12-06 |
 | Revision bắt đầu | b210dd5f32094468a954b69bf469aee1ee01c0cd |
-| Revision cuối | Chưa có |
+| Revision cuối | 1584cb450607916537712e6d021cdbf6989b4e9d (implementation checkpoint; còn nghiệm thu ảnh) |
 
 ## 1. Bối cảnh
 Ảnh người dùng cho thấy khoảng trống giữa táp lô và capo lộ cơ khí bên dưới; hai đầu chi tiết xả nhô sau cản. Đo mô hình: mép capo giữa Z=-1.147, táp lô trước Z=-1.048; xả donor kéo tới Z=2.367 trong khi cản sau tới Z=2.277 và có đường cong phía cạnh.
@@ -83,3 +83,5 @@ Chưa đóng.
 - FEAT-170 CR-002: sleeve chrome dài .03 m, mép ngoài Z=2.1335; chưa nghiệm thu ảnh cận cuối riêng.
 - FEAT-171 CR-002: bổ sung thành đứng xuống Y=.205 dọc hai bậc và bốn endcap. Bản build trước cốp PASS 12.54 s. Lượt chụp ảnh cuối bị người dùng Escape, không coi ảnh khe sàn đã đạt. Lượt hiện tại native Chrome bị thao tác người dùng xen vào; chưa hoàn tất kiểm ảnh sau cùng.
 - Giữ trạng thái chưa đóng, bảo lưu các phản hồi thất bại và yêu cầu nghiệm thu còn lại.
+
+- Revision implementation kiểm tra và bàn giao: `1584cb450607916537712e6d021cdbf6989b4e9d`. Commit kế tiếp chỉ ghi bằng chứng này; chưa CLOSED.
