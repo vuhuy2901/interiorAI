@@ -26,4 +26,6 @@ python ui/scripts/rebuild-mazda.py
 
 Lệnh đọc `ui/assets/source/Mazda+3.skp`, `traditional_car_chassis.glb`, ghế/vô lăng Mint CC0 và ảnh PNG trong `mazda-screen-art/`. Kết quả ghi vào `ui/public/models/mazda3-sketchup.glb`. Dùng `--output đường/dẫn/mazda3.glb` nếu muốn xuất bản để so sánh. Toàn bộ nguồn mô hình nằm trong checkout. Bộ đồ họa đồng hồ dùng PNG có sẵn nên không cần font Windows khi xuất lại.
 
+Kiểm thử trên bản clone sạch xác nhận hình học, ảnh và dữ liệu tương tác khớp bản có sẵn. Một số giá trị màu có thể chênh chữ số cuối khi xuất trên phiên bản Node khác, nên SHA-256 của cả tệp có thể khác dù hình hiển thị giống nhau.
+
 Thân xe lấy từ tệp SketchUp đã cung cấp, trong tệp có nhóm tên «2014 Mazda 3». Cụm cơ khí lấy từ mẫu gầm đi kèm và được căn vào thân xe phục vụ minh họa.
