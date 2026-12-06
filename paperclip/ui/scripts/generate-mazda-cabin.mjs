@@ -364,6 +364,47 @@ for(let i=0;i<5;i++){
 // Dashboard double stitch and door speaker grilles give surfaces visible scale.
 for(const y of [.891,.895])tube('Dashboard_stitch_'+y,'Cabin',[[-.65,y,-.881],[-.3,y+.008,-.902],[.25,y,-.918],[.65,y,-.881]],.0009,mats.stitching,[0,1.09,-.63])
 for(const side of [-1,1])for(const [tag,z] of [['Front',-.40],['Rear',.65]])for(let i=1;i<7;i++)add(tag+'_speaker_grille_'+side+'_'+i,'Cabin',new THREE.TorusGeometry(i*.008,.001,5,48),satin,[side*.642,.515,z-.20],[0,Math.PI/2,0],[side*1.2,.45,0])
+
+// Close the missing cabin-to-engine joint, following the supplied hood's curved edge.
+// The top stays below the hood; a closed volume prevents sightlines into the chassis.
+function closedSection(name, category, columns, section, material, explode) {
+ const vertices=[],indices=[],corners=section(0).length
+ for(let i=0;i<=columns;i++)vertices.push(...section(i/columns).flat())
+ for(let i=0;i<columns;i++)for(let j=0;j<corners;j++){
+  const a=i*corners+j,b=i*corners+(j+1)%corners,c=a+corners,d=b+corners
+  indices.push(a,b,c,b,d,c)
+ }
+ for(let j=1;j<corners-1;j++){indices.push(0,j+1,j);const k=columns*corners;indices.push(k,k+j,k+j+1)}
+ const geometry=new THREE.BufferGeometry()
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.setIndex(indices);geometry.computeVertexNormals()
+ return add(name,category,geometry,material,[0,0,0],[0,0,0],explode)
+}
+closedSection('Windshield_cowl_panel','Body',48,u=>{
+ const t=u*2-1,x=t*.752,front=-1.165+.17*Math.abs(t)**3,back=-.985+.03*t*t
+ const y=.946-.008*t*t
+ return [[x,y,front],[x,y+.005,back],[x,y-.017,back],[x,y-.022,front]]
+},mats.blackTrim,[0,1.05,-.58])
+closedSection('Cabin_engine_firewall','Chassis_Suspension',32,u=>{
+ const t=u*2-1,x=t*.727,z=-1.095+.102*Math.abs(t)**3,top=.937-.008*t*t
+ return [[x,top,z-.012],[x,top,z+.012],[x,.345,z+.047],[x,.345,z+.019]]
+},mats.steel,[0,.58,-.36])
+// Seal the curved side corners into the original A-pillar/inner-fender edges.
+for(const side of [-1,1])closedSection('Cowl_corner_seal_'+(side<0?'L':'R'),'Body',12,u=>{
+ const x=side*(.665+.089*u),z=-1.07+.07*u,y=.937-.008*u
+ return [[x,y,z-.045],[x,y,z+.075],[x,y-.05,z+.075],[x,y-.05,z-.045]]
+},mats.blackTrim,[side*.4,.94,-.50])
+
+// Short, hollow outlets remain visible below the rear bumper, connected to the
+// shortened donor silencers. Their ends stop at Z=2.205, not the donor's 2.367 m.
+const exhaustBore=new THREE.MeshStandardMaterial({color:0x15191c,metalness:.5,roughness:.7,side:THREE.DoubleSide})
+for(const side of [-1,1]) {
+ const label=side<0?'L':'R',exp=[side*.62,-.44,.52],x=side*.59,y=.226
+ tube('Exhaust_tail_connector_'+label,'Chassis_Suspension',[[side*.56,.29,1.91],[side*.57,.26,1.98],[x,y,2.035],[x,y,2.09]],.029,mats.steel,exp)
+ add('Exhaust_short_tip_'+label,'Chassis_Suspension',new THREE.CylinderGeometry(.037,.037,.12,48,1,true),mats.chrome,[x,y,2.142],[Math.PI/2,0,0],exp)
+ add('Exhaust_tip_inner_wall_'+label,'Chassis_Suspension',new THREE.CylinderGeometry(.0305,.0305,.118,48,1,true),exhaustBore,[x,y,2.142],[Math.PI/2,0,0],exp)
+ add('Exhaust_rolled_lip_'+label,'Chassis_Suspension',new THREE.TorusGeometry(.03375,.00325,12,48),mats.chrome,[x,y,2.202],[0,0,0],exp)
+ add('Exhaust_inner_shadow_'+label,'Chassis_Suspension',new THREE.CircleGeometry(.0305,48),mats.blackTrim,[x,y,2.083],[0,0,0],exp)
+}
 const sourceDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../assets/source')
 const source=filename=>fs.readFile(path.join(sourceDir,filename))
 root.traverse(n=>{if(n.isMesh&&!n.geometry.index) n.geometry.setIndex(Array.from({length:n.geometry.attributes.position.count},(_,i)=>i))})

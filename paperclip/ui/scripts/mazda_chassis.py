@@ -48,6 +48,21 @@ def prepare_chassis(source, output):
         mesh=scene.geometry[geometry].copy()
         mesh.apply_transform(transform @ matrix)
         name, category=labels[prefix]
+        if prefix == 'PaiQiGuan':
+            # The generic donor's wide rear silencers protruded beyond the curved
+            # Mazda bumper. Shorten only the run aft of Z=1.5 m, continuously.
+            vertices = mesh.vertices.copy()
+            vertices[:, 2] = np.where(vertices[:, 2] > 1.5,
+                                      1.5 + (vertices[:, 2] - 1.5) * .60,
+                                      vertices[:, 2])
+            mesh.vertices = vertices
+        elif prefix == 'DiPan':
+            # Keep the original axle area; tuck the rear apron inside the bumper.
+            vertices = mesh.vertices.copy()
+            vertices[:, 2] = np.where(vertices[:, 2] > 1.65,
+                                      1.65 + (vertices[:, 2] - 1.65) * .68,
+                                      vertices[:, 2])
+            mesh.vertices = vertices
         if prefix=='Zhaungxiang':
             # Donor includes its own wheel/column; keep only steering rack below dash.
             mesh=mesh.submesh([np.flatnonzero(mesh.triangles_center[:,1]<.72)],append=True,repair=False)
