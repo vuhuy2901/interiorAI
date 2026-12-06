@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Download, Eye, EyeOff, Focus, Maximize2, RotateCcw, RotateCw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Download, Eye, EyeOff, Focus, Maximize2, RotateCcw, RotateCw, Search, X, Crosshair, Layers3 } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import "./mazda3-teardown.css";
+import { describePart, normalizePartSearch } from "./mazda-part-catalog";
+import { MazdaPartSelection } from "./mazda-part-selection";
 
 type Category = "Body" | "Glass_Lights" | "Wheels_Brakes" | "Cabin" | "Powertrain" | "Chassis_Suspension";
 type DoorId = "front_L" | "front_R" | "rear_L" | "rear_R";
@@ -13,7 +15,7 @@ const DOORS: Array<{ id: DoorId; label: string }> = [
   { id: "rear_L", label: "Cửa sau trái" }, { id: "rear_R", label: "Cửa sau phải" },
 ];
 const CLOSED_DOORS: Record<DoorId, boolean> = { front_L: false, front_R: false, rear_L: false, rear_R: false };
-type Part = { trunk?: boolean; trunkPivot?: THREE.Vector3; rotation: THREE.Quaternion; door?: DoorId; hinge?: THREE.Vector3; openSign: number; wheel?: string; wheelPivot?: THREE.Vector3; wheelRoll: boolean; object: THREE.Object3D; name: string; category: Category; origin: THREE.Vector3; explode: THREE.Vector3 };
+type Part = { info: ReturnType<typeof describePart>; trunk?: boolean; trunkPivot?: THREE.Vector3; rotation: THREE.Quaternion; door?: DoorId; hinge?: THREE.Vector3; openSign: number; wheel?: string; wheelPivot?: THREE.Vector3; wheelRoll: boolean; object: THREE.Object3D; name: string; category: Category; origin: THREE.Vector3; explode: THREE.Vector3 };
 type Cutaway = "engine" | "frame" | null;
 const CATEGORIES: Array<{ id: Category; label: string; number: string }> = [
   { id: "Body", label: "Thân vỏ", number: "01" },
@@ -32,7 +34,6 @@ const cutawayCovers = {
 function partVisible(name: string, category: Category, hidden: Set<Category>, cutaway: Cutaway) {
   return !hidden.has(category) && (!cutaway || !cutawayCovers[cutaway].has(name));
 }
-const prettyName = (name: string) => name.replaceAll("_", " ").replace(/\bL\b/g, "trái").replace(/\bR\b/g, "phải");
 
 export function Mazda3TeardownPage() {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -54,6 +55,11 @@ export function Mazda3TeardownPage() {
   const [spinning, setSpinning] = useState(false);
   const [activeCategory, setActiveCategory] = useState<Category>("Body");
   const [selected, setSelected] = useState("");
+  const [partQuery, setPartQuery] = useState("");
+  const tagRef = useRef<HTMLDivElement>(null);
+  const tagWireRef = useRef<SVGPathElement>(null);
+  const tagDotRef = useRef<SVGCircleElement>(null);
+  const selectionRef = useRef<MazdaPartSelection | null>(null);
   const [hidden, setHidden] = useState<Set<Category>>(new Set());
   const [cutaway, setCutaway] = useState<Cutaway>(null);
   const [doors, setDoors] = useState({ ...CLOSED_DOORS });
@@ -72,6 +78,7 @@ export function Mazda3TeardownPage() {
     hiddenRef.current = hidden;
     cutawayRef.current = cutaway;
     partsRef.current.forEach(({ object, name, category }) => { object.visible = partVisible(name, category, hidden, cutaway); });
+    if (selectedRef.current && !selectedRef.current.visible) selectionRef.current?.clear();
   }, [hidden, cutaway]);
 
   useEffect(() => {
@@ -79,7 +86,16 @@ export function Mazda3TeardownPage() {
     if (!host) return;
     let disposed = false;
     let frame = 0;
-    let highlight: THREE.BoxHelper | null = null;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const selection = new MazdaPartSelection(
+      () => ({ card: tagRef.current, wire: tagWireRef.current, dot: tagDotRef.current }),
+      (object) => {
+        selectedRef.current = object; setSelected(object?.name || "");
+        if (object) setActiveCategory(object.userData.category as Category);
+      },
+      () => reducedMotion.matches,
+    );
+    selectionRef.current = selection;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#0c1119");
     scene.fog = new THREE.FogExp2("#0c1119", .016);
@@ -139,9 +155,16 @@ export function Mazda3TeardownPage() {
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     let pointerStart: { x: number; y: number } | null = null;
-    const onPointerDown = (event: PointerEvent) => { pointerStart = { x: event.clientX, y: event.clientY }; };
+    let pointerDragged = false;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!event.isPrimary) { pointerDragged = true; return; }
+      pointerStart = { x: event.clientX, y: event.clientY }; pointerDragged = false;
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (pointerStart && Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 6) pointerDragged = true;
+    };
     function onClick(event: MouseEvent) {
-      if (pointerStart && Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 6) return;
+      if (pointerDragged || (pointerStart && Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 6)) return;
       if (!modelRef.current) return;
       const rect = renderer.domElement.getBoundingClientRect();
       mouse.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
@@ -150,16 +173,15 @@ export function Mazda3TeardownPage() {
         let part: THREE.Object3D | null = hit.object;
         while (part && !part.userData.part) part = part.parent;
         if (!part?.visible) continue;
-        selectedRef.current = part;
-        setSelected(part.name);
-        setActiveCategory(part.userData.category as Category);
-        if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); (highlight.material as THREE.Material).dispose(); }
-        highlight = new THREE.BoxHelper(part, 0xe8be92);
-        scene.add(highlight);
-        break;
+        selection.select(part, hit.point);
+        return;
       }
+      selection.clear();
     }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") selection.clear(); };
+    window.addEventListener("keydown", onKeyDown);
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("click", onClick);
     const resize = () => {
       if (disposed) return;
@@ -185,7 +207,7 @@ export function Mazda3TeardownPage() {
         if (!node.userData.part) return;
         const category = node.userData.category as Category;
         if (!CATEGORIES.some((item) => item.id === category)) return;
-        next.push({ object: node, name: node.name, category, origin: node.position.clone(),
+        next.push({ info: describePart(node.name, category, node.userData), object: node, name: node.name, category, origin: node.position.clone(),
           rotation: node.quaternion.clone(), explode: new THREE.Vector3(...node.userData.explode),
           door: node.userData.door, hinge: node.userData.hinge ? new THREE.Vector3(...node.userData.hinge) : undefined,
           openSign: node.userData.openSign || 1, wheel: node.userData.wheel,
@@ -249,12 +271,10 @@ export function Mazda3TeardownPage() {
       floor.position.y = -.034 - currentExplode * .9;
       ring.position.y = floor.position.y + .009;
       grid.position.y = floor.position.y + .004;
-      if (highlight) {
-        highlight.visible = selectedRef.current?.visible ?? false;
-        if (highlight.visible) highlight.update();
-      }
       controls.autoRotate = spinningRef.current;
       controls.update();
+      camera.updateMatrixWorld();
+      selection.update(camera, host.clientWidth, host.clientHeight);
       renderer.render(scene, camera);
     };
     animate();
@@ -263,11 +283,14 @@ export function Mazda3TeardownPage() {
       cancelAnimationFrame(frame);
       observer.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("click", onClick);
       controls.dispose();
       controlsRef.current = null;
       cameraRef.current = null;
-      if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); (highlight.material as THREE.Material).dispose(); }
+      selection.clear(false);
+      selectionRef.current = null;
+      window.removeEventListener("keydown", onKeyDown);
       modelRef.current?.traverse((node) => {
         if (!(node as THREE.Mesh).isMesh) return;
         const mesh = node as THREE.Mesh;
@@ -289,8 +312,7 @@ export function Mazda3TeardownPage() {
   }, []);
 
   const clearSelection = () => {
-    setSelected("");
-    selectedRef.current = null;
+    selectionRef.current?.clear();
   };
   const resetMotion = () => {
     setTrunkOpen(false); setDoors({ ...CLOSED_DOORS }); setWheelsRunning(false); setSteering(0); wheelPhase.current = 0;
@@ -318,6 +340,21 @@ export function Mazda3TeardownPage() {
     controlsRef.current.target.set(0, .72, 0);
     controlsRef.current.update();
     clearSelection();
+  };
+  const focusSelected = () => {
+    const object = selectedRef.current, camera = cameraRef.current, controls = controlsRef.current;
+    if (!object || !camera || !controls) return;
+    const bounds = new THREE.Box3().setFromObject(object);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const radius = bounds.getSize(new THREE.Vector3()).length() / 2;
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    const fit = Math.max(1.1, radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.3 / Math.min(1, camera.aspect));
+    camera.position.copy(center).addScaledVector(direction, fit);
+    controls.target.copy(center); controls.update(); setSpinning(false);
+  };
+  const selectFromList = (part: Part) => {
+    const next = new Set(hidden); next.delete(part.category); setHidden(next); setCutaway(null);
+    part.object.visible = true; selectionRef.current?.select(part.object);
   };
   const toggleCategory = (category: Category) => setHidden((previous) => {
     const next = new Set(previous);
@@ -360,7 +397,12 @@ export function Mazda3TeardownPage() {
   const partCount = Object.values(counts).reduce((total, count) => total + count, 0);
   const categories = CATEGORIES.filter(({ id }) => loading || !!counts[id]);
   const groupName = CATEGORIES.find((item) => item.id === activeCategory)?.label || "";
-  const activeParts = partsRef.current.filter((part) => part.category === activeCategory);
+  const activeParts = useMemo(() => partsRef.current.filter((part) => part.category === activeCategory), [activeCategory, counts]);
+  const selectedPart = partsRef.current.find(part => part.name === selected);
+  const matches = useMemo(() => {
+    const query = normalizePartSearch(partQuery.trim());
+    return query ? partsRef.current.filter(part => part.info.search.includes(query)) : activeParts;
+  }, [partQuery, activeParts, counts]);
 
   return (
     <main className="mazda-lab" data-testid="mazda3-teardown">
@@ -372,8 +414,15 @@ export function Mazda3TeardownPage() {
       </header>
 
       <div className="mazda-lab-body">
-        <section className="mazda-stage" aria-label="Mô hình Mazda 3 ba chiều">
+        <section className={`mazda-stage ${selected ? "has-selection" : ""}`} aria-label="Mô hình Mazda 3 ba chiều">
           <div ref={mountRef} className="mazda-canvas" />
+          <svg className="mazda-tag-wires" aria-hidden="true"><path ref={tagWireRef} /><circle ref={tagDotRef} r="5" /></svg>
+          {selectedPart && <div ref={tagRef} className="mazda-part-tag" role="region" aria-label="Linh kiện đang chọn">
+            <div className="mazda-tag-top"><span><Layers3 size={12} />{selectedPart.info.assembly}</span><button type="button" onClick={clearSelection} aria-label="Bỏ chọn linh kiện"><X size={15} /></button></div>
+            <strong>{selectedPart.info.title}</strong>
+            <div className="mazda-tag-bottom"><span>{selectedPart.info.position || selectedPart.info.group}</span><button type="button" onClick={focusSelected}><Crosshair size={13} />Xem gần</button></div>
+          </div>}
+          <span className="mazda-sr-only" role="status" aria-live="polite">{selectedPart ? `${selectedPart.info.title}. Thuộc ${selectedPart.info.assembly}.` : ""}</span>
           <div className="mazda-stage-title">
             <span className="mazda-eyebrow">THE ANATOMY OF MOTION</span>
             <h1>MAZDA<span>3</span></h1>
@@ -439,9 +488,21 @@ export function Mazda3TeardownPage() {
             </div>)}
           </div>
           <div className="mazda-part-detail">
-            <span className="mazda-overline">{selected ? "CHI TIẾT ĐANG CHỌN" : `${groupName.toUpperCase()} / ${activeParts.length} CHI TIẾT`}</span>
-            <strong>{selected ? prettyName(selected) : groupName}</strong>
-            {!selected && <div className="mazda-part-list">{activeParts.slice(0, 9).map((part) => <span key={part.name}>{prettyName(part.name)}</span>)}{activeParts.length > 9 && <span>+ {activeParts.length - 9} chi tiết khác</span>}</div>}
+            {selectedPart ? <>
+              <span className="mazda-overline">LINH KIỆN ĐANG CHỌN</span>
+              <strong>{selectedPart.info.title}</strong>
+              <p className="mazda-part-assembly"><Layers3 size={14} />{selectedPart.info.assembly}</p>
+              <p className="mazda-part-description">{selectedPart.info.description}</p>
+              <dl className="mazda-part-facts"><div><dt>Hệ thống</dt><dd>{selectedPart.info.group}</dd></div>{selectedPart.info.position && <div><dt>Vị trí</dt><dd>{selectedPart.info.position}</dd></div>}</dl>
+              <div className="mazda-action-row"><button type="button" onClick={focusSelected}><Crosshair size={14} />Xem gần</button><button type="button" onClick={clearSelection}>Bỏ chọn</button></div>
+              <details className="mazda-source-name"><summary>Tên trong tệp mô hình</summary><code>{selectedPart.name}</code></details>
+            </> : <><span className="mazda-overline">KHÁM PHÁ LINH KIỆN</span><strong>{groupName}</strong><p className="mazda-part-description">Chạm vào xe hoặc chọn trong danh sách để xem tên và cụm bộ phận.</p></>}
+            <label className="mazda-part-search"><Search size={15} /><input type="search" aria-label="Tìm linh kiện" placeholder="Tìm ghế, cần số, động cơ…" value={partQuery} onChange={event => setPartQuery(event.target.value)} /></label>
+            <div className="mazda-result-count">{matches.length} linh kiện{partQuery ? " phù hợp" : " trong cụm"}</div>
+            <div className="mazda-part-results" aria-label="Danh sách linh kiện">
+              {matches.map(part => <button key={part.name} type="button" aria-pressed={selected === part.name} onClick={() => selectFromList(part)}><span>{part.info.title}</span><small>{part.info.position || part.info.assembly}</small></button>)}
+              {!matches.length && <p>Không có linh kiện phù hợp. Thử tên cụm hoặc từ khóa khác.</p>}
+            </div>
           </div>
           <p className="mazda-disclaimer">Thân xe từ Mazda+3.skp; máy và gầm từ traditional_car_chassis.glb. Nội thất bổ sung ghế, vô lăng, màn hình và điều hòa. Mô hình ghép minh họa, không phải bản CAD chính hãng.</p>
         </aside>
