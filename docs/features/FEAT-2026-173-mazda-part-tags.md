@@ -8,7 +8,7 @@
 | Người chấp thuận | Người dùng yêu cầu nhấn linh kiện có tag, tên và bộ phận, giao diện đẹp |
 | Ngày tạo / Frozen at | 2026-12-06 |
 | Revision bắt đầu | e08a9dba (HEAD trước triển khai) |
-| Revision cuối | 89aeec7b15faf8c6c0e8dce14f98634d84cd24a2 (CR-002) |
+| Revision cuối | b4c065d37846b43f3680d94e88beb7bea5fc2c14 (CR-003) |
 
 ## 1. Bối cảnh
 Viewer đã raycast chọn linh kiện nhưng chỉ có hộp vàng và tên node thô trong panel phía dưới; chưa có tag trên xe hoặc thông tin phân cấp dễ hiểu.
@@ -87,3 +87,9 @@ Chưa đóng.
 - AC-05 mới: trang Mazda chạy hiệu ứng tag khi chọn linh kiện theo yêu cầu, kể cả khi Windows giảm chuyển động. Nút «Hiệu ứng tag» trong viewer cho phép tắt riêng hiệu ứng này. Khi tắt, lần chọn hiện tại hoàn tất ngay và những lần chọn tiếp theo xuất hiện ngay. Các thiết lập hệ điều hành giữ nguyên.
 - Giữ điểm neo bám 3D. Đường nối dẫn trước, thẻ mở ngang và trượt đến vị trí đích trong khoảng 1 giây khi đủ tốc độ. Giới hạn bước thời gian để khung hình chậm không nuốt hết phần trượt. Chọn lại hoặc chọn linh kiện mới chạy lại từ đầu.
 - Phạm vi gồm viewer, controller, CSS của nút nếu cần và kiểm thử tập trung. Xác minh tùy chọn trên chính trang preview và ghi bằng chứng cho các trạng thái trung gian. Rollback riêng CR-003 về `49a9d5b2`.
+
+### CR-003 implementation và kiểm tra
+
+- Revision `b4c065d37846b43f3680d94e88beb7bea5fc2c14`. Viewer bật hiệu ứng tag mặc định theo yêu cầu. Ô «Hiệu ứng trượt của tag» điều khiển độc lập. Tổng thời lượng chuẩn 1000 ms. Giới hạn bước 85 ms để khung hình chậm vẫn có trạng thái trung gian.
+- PASS 10 Vitest tests gồm đường nối mở trước, panel trượt trái/phải, mount trễ, chọn lại, gián đoạn render 3,76 s và bật/tắt. TypeScript tập trung, build UI 12,30 s và diff check đều PASS. Token gates báo 151 lỗi có sẵn ngoài atelier.
+- Quan sát được trang local trước sửa. Lượt xác nhận hình ảnh hậu sửa bị dừng bằng Escape khi Chrome đang ở tab khác. Giữ VERIFYING và không xác nhận đã thấy hiệu ứng trực tiếp sau sửa.
