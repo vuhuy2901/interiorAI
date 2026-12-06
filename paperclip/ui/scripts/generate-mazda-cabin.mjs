@@ -395,16 +395,91 @@ for(const side of [-1,1])closedSection('Cowl_corner_seal_'+(side<0?'L':'R'),'Bod
 },mats.blackTrim,[side*.4,.94,-.50])
 
 // Short, hollow outlets remain visible below the rear bumper, connected to the
-// shortened donor silencers. Their ends stop at Z=2.205, not the donor's 2.367 m.
+// shortened donor silencers. Their small rolled mouths stop at Z=2.134, with only a short sleeve exposed.
 const exhaustBore=new THREE.MeshStandardMaterial({color:0x15191c,metalness:.5,roughness:.7,side:THREE.DoubleSide})
 for(const side of [-1,1]) {
- const label=side<0?'L':'R',exp=[side*.62,-.44,.52],x=side*.59,y=.226
- tube('Exhaust_tail_connector_'+label,'Chassis_Suspension',[[side*.56,.29,1.91],[side*.57,.26,1.98],[x,y,2.035],[x,y,2.09]],.029,mats.steel,exp)
- add('Exhaust_short_tip_'+label,'Chassis_Suspension',new THREE.CylinderGeometry(.037,.037,.12,48,1,true),mats.chrome,[x,y,2.142],[Math.PI/2,0,0],exp)
- add('Exhaust_tip_inner_wall_'+label,'Chassis_Suspension',new THREE.CylinderGeometry(.0305,.0305,.118,48,1,true),exhaustBore,[x,y,2.142],[Math.PI/2,0,0],exp)
- add('Exhaust_rolled_lip_'+label,'Chassis_Suspension',new THREE.TorusGeometry(.03375,.00325,12,48),mats.chrome,[x,y,2.202],[0,0,0],exp)
- add('Exhaust_inner_shadow_'+label,'Chassis_Suspension',new THREE.CircleGeometry(.0305,48),mats.blackTrim,[x,y,2.083],[0,0,0],exp)
+ const label=side<0?'L':'R',exp=[side*.62,-.44,.52],x=side*.59,y=.246
+ tube('Exhaust_tail_connector_'+label,'Chassis_Suspension',[[side*.56,.29,1.91],[side*.57,.27,1.98],[x,y,2.055],[x,y,2.102]],.029,mats.steel,exp)
+ add('Exhaust_short_tip_'+label,'Chassis_Suspension',new THREE.CylinderGeometry(.028,.028,.03,48,1,true),mats.chrome,[x,y,2.116],[Math.PI/2,0,0],exp)
+ add('Exhaust_tip_inner_wall_'+label,'Chassis_Suspension',new THREE.CylinderGeometry(.023,.023,.029,48,1,true),exhaustBore,[x,y,2.116],[Math.PI/2,0,0],exp)
+ add('Exhaust_rolled_lip_'+label,'Chassis_Suspension',new THREE.TorusGeometry(.0255,.0025,12,48),mats.chrome,[x,y,2.131],[0,0,0],exp)
+ add('Exhaust_inner_shadow_'+label,'Chassis_Suspension',new THREE.CircleGeometry(.023,48),mats.blackTrim,[x,y,2.101],[0,0,0],exp)
 }
+// The source-fitted full door lining is generated in the converter; remove the
+// old rectangular card and place its furniture against the fitted inner shell.
+for (const node of [...root.children]) {
+ const match=node.name.match(/^(Front|Rear)_(?:door|window|speaker).*?_(-1|1)(?:_\d+)?$/)
+ if(!match)continue
+ if(node.name.includes('_door_card_')) {root.remove(node);continue}
+ const side=Number(match[2])
+ node.position.x+=side*(node.name.includes('speaker')?.16:.14)
+}
+
+// A continuous passenger floor separates the cabin from the donor drivetrain.
+// It steps up under the rear bench, with an enclosed central transmission tunnel.
+for(const node of [...root.children])if(node.name==='Cabin_carpet')root.remove(node)
+const cabinShellMaterial=mats.belt.clone();cabinShellMaterial.side=THREE.DoubleSide
+const cabinFloorHeight=z=>z<.30?.415:THREE.MathUtils.lerp(.415,.525,THREE.MathUtils.smoothstep(z,.30,.55))
+closedSection('Cabin_sealed_floor','Cabin',64,u=>{
+ const z=-1.09+2.55*u,y=cabinFloorHeight(z)
+ const width=z<-.75?.76: z>.91?THREE.MathUtils.lerp(.80,.64,THREE.MathUtils.smoothstep(z,.91,1.22)):.80
+ return [[-width,y,z],[width,y,z],[width,y-.035,z],[-width,y-.035,z]]
+},cabinShellMaterial,[0,.58,0])
+closedSection('Cabin_transmission_tunnel','Cabin',40,u=>{
+ const z=-1.09+1.64*u,base=cabinFloorHeight(z)-.005
+ const top=Math.max(base+.012,.54-.055*THREE.MathUtils.smoothstep(z,-.65,.1))
+ return [[-.205,base,z],[-.17,Math.min(base+.08,top),z],[-.105,top,z],[.105,top,z],[.17,Math.min(base+.08,top),z],[.205,base,z]]
+},cabinShellMaterial,[0,.78,-.08])
+for(const side of [-1,1]) {
+ rounded('Cabin_door_sill_'+side,[.078,.045,1.90],.018,[side*.796,.410,-.03],mats.blackTrim,[0,0,0],[side*.62,.48,0])
+ // Thin inner wheelhouse shields; the wheels and suspension remain outside these.
+ const arch=new THREE.Shape();arch.moveTo(-.41,0)
+ arch.absarc(0,0,.41,Math.PI,0,true);arch.lineTo(.41,-.04);arch.lineTo(-.41,-.04);arch.closePath()
+ const shell=new THREE.ExtrudeGeometry(arch,{depth:.018,bevelEnabled:true,bevelSize:.008,bevelThickness:.006,bevelSegments:3,curveSegments:32})
+ shell.rotateY(Math.PI/2)
+ add('Cabin_rear_wheelhouse_'+side,'Cabin',shell,mats.belt,[side*.637,.34,1.324],[0,0,0],[side*.65,.66,.48])
+}
+rounded('Cabin_rear_bulkhead',[1.34,.52,.044],.02,[0,.77,1.10],mats.belt,[0,0,0],[0,.8,.65])
+rounded('Cabin_rear_parcel_shelf',[1.28,.035,.55],.017,[0,1.016,1.39],mats.upholstery,[0,0,0],[0,1.0,.72])
+
+// Close the vertical gap below the raised floor, not just its horizontal top.
+// The sidewalls sit behind the painted door skins and bridge down to the rocker.
+for(const side of [-1,1]) {
+ closedSection('Cabin_sill_riser_'+side,'Cabin',48,u=>{
+  const z=-1.015+2.02*u,top=cabinFloorHeight(z)+.006
+  const outer=.852-.035*THREE.MathUtils.smoothstep(z,.88,1.005)
+  const inner=.772
+  return [[side*inner,top,z],[side*outer,top,z],[side*outer,.205,z],[side*inner,.205,z]]
+ },cabinShellMaterial,[side*.65,.46,0])
+ rounded('Cabin_front_floor_endcap_'+side,[.22,.23,.035],.015,[side*.722,.322,-1.02],mats.blackTrim,[0,0,0],[side*.5,.52,-.3])
+ rounded('Cabin_rear_floor_endcap_'+side,[.22,.32,.035],.015,[side*.707,.365,1.005],mats.blackTrim,[0,0,0],[side*.5,.58,.35])
+}
+// Carpeted luggage tub: overlaps the cabin bulkhead and seals the rear bumper
+// cavity while keeping the loading mouth below the original moving lid.
+const cargoMaterial=new THREE.MeshStandardMaterial({color:0x272b30,roughness:.96,side:THREE.DoubleSide})
+closedSection('Trunk_carpet_floor','Cabin',32,u=>{
+ const z=1.08+1.035*u,w=.575-.025*THREE.MathUtils.smoothstep(z,1.88,2.115)
+ return [[-w,.555,z],[w,.555,z],[w,.515,z],[-w,.515,z]]
+},cargoMaterial,[0,.65,.85])
+for(const side of [-1,1]) {
+ closedSection('Trunk_side_lining_'+side,'Cabin',40,u=>{
+  const z=1.09+1.025*u,w=.575-.025*THREE.MathUtils.smoothstep(z,1.88,2.115)
+  const top=THREE.MathUtils.lerp(.99,.655,THREE.MathUtils.smoothstep(z,1.78,2.115))
+  return [[side*w,.53,z],[side*w,top,z],[side*(w+.025),top,z],[side*(w+.025),.53,z]]
+ },cargoMaterial,[side*.65,.78,.8])
+ tube('Trunk_loading_seal_'+side,'Cabin',[[side*.575,1.005,1.79],[side*.57,.935,1.91],[side*.56,.79,2.04],[side*.55,.652,2.112]],.009,mats.blackTrim,[side*.65,.85,.9])
+ rounded('Trunk_tie_down_base_'+side,[.052,.012,.045],.006,[side*.46,.563,1.94],mats.blackTrim,[0,0,0],[side*.65,.8,.9])
+ add('Trunk_tie_down_ring_'+side,'Cabin',new THREE.TorusGeometry(.016,.0025,8,24),mats.steel,[side*.46,.575,1.94],[Math.PI/2,0,0],[side*.65,.8,.9])
+}
+rounded('Trunk_front_lining',[1.17,.45,.035],.015,[0,.765,1.12],cargoMaterial,[0,0,0],[0,.75,.65])
+rounded('Trunk_loading_sill',[1.13,.135,.045],.016,[0,.594,2.10],cargoMaterial,[0,0,0],[0,.7,1.05])
+tube('Trunk_loading_seal_rear','Cabin',[[-.55,.659,2.112],[0,.659,2.118],[.55,.659,2.112]],.009,mats.blackTrim,[0,.85,1.05])
+rounded('Trunk_threshold_protector',[.72,.012,.065],.006,[0,.667,2.095],mats.blackTrim,[0,0,0],[0,.88,1.05])
+for(let i=-5;i<=5;i++)rounded('Trunk_threshold_rib_'+i,[.004,.003,.047],.001,[i*.057,.674,2.095],mats.upholstery,[0,0,0],[0,.88,1.05])
+rounded('Trunk_floor_pull_tab',[.045,.006,.065],.003,[0,.579,1.99],mats.belt,[0,0,0],[0,.85,.92])
+rounded('Trunk_lamp_housing',[.055,.028,.012],.006,[.39,.945,1.68],mats.blackTrim,[0,0,0],[.4,1.1,.8])
+rounded('Trunk_lamp_lens',[.043,.016,.014],.004,[.39,.945,1.687],glow,[0,0,0],[.4,1.1,.8])
+rounded('Trunk_lid_pull_handle',[.095,.022,.027],.008,[.27,.75,2.132],mats.blackTrim,[0,0,0],[0,1.05,.85])
 const sourceDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../assets/source')
 const source=filename=>fs.readFile(path.join(sourceDir,filename))
 root.traverse(n=>{if(n.isMesh&&!n.geometry.index) n.geometry.setIndex(Array.from({length:n.geometry.attributes.position.count},(_,i)=>i))})

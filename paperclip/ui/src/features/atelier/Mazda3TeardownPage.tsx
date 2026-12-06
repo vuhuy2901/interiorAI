@@ -7,7 +7,13 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import "./mazda3-teardown.css";
 
 type Category = "Body" | "Glass_Lights" | "Wheels_Brakes" | "Cabin" | "Powertrain" | "Chassis_Suspension";
-type Part = { object: THREE.Object3D; name: string; category: Category; origin: THREE.Vector3; explode: THREE.Vector3 };
+type DoorId = "front_L" | "front_R" | "rear_L" | "rear_R";
+const DOORS: Array<{ id: DoorId; label: string }> = [
+  { id: "front_L", label: "Cửa trước trái" }, { id: "front_R", label: "Cửa trước phải" },
+  { id: "rear_L", label: "Cửa sau trái" }, { id: "rear_R", label: "Cửa sau phải" },
+];
+const CLOSED_DOORS: Record<DoorId, boolean> = { front_L: false, front_R: false, rear_L: false, rear_R: false };
+type Part = { trunk?: boolean; trunkPivot?: THREE.Vector3; rotation: THREE.Quaternion; door?: DoorId; hinge?: THREE.Vector3; openSign: number; wheel?: string; wheelPivot?: THREE.Vector3; wheelRoll: boolean; object: THREE.Object3D; name: string; category: Category; origin: THREE.Vector3; explode: THREE.Vector3 };
 type Cutaway = "engine" | "frame" | null;
 const CATEGORIES: Array<{ id: Category; label: string; number: string }> = [
   { id: "Body", label: "Thân vỏ", number: "01" },
@@ -50,6 +56,13 @@ export function Mazda3TeardownPage() {
   const [selected, setSelected] = useState("");
   const [hidden, setHidden] = useState<Set<Category>>(new Set());
   const [cutaway, setCutaway] = useState<Cutaway>(null);
+  const [doors, setDoors] = useState({ ...CLOSED_DOORS });
+  const [trunkOpen, setTrunkOpen] = useState(false);
+  const [wheelsRunning, setWheelsRunning] = useState(false);
+  const [steering, setSteering] = useState(0);
+  const motionRef = useRef({ doors: { ...CLOSED_DOORS }, trunkOpen: false, wheelsRunning: false, steering: 0 });
+  const wheelPhase = useRef(0);
+  useEffect(() => { motionRef.current = { doors, trunkOpen, wheelsRunning, steering }; }, [doors, trunkOpen, wheelsRunning, steering]);
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   useEffect(() => { explodeTarget.current = explode / 100; }, [explode]);
@@ -125,7 +138,10 @@ export function Mazda3TeardownPage() {
     controlsRef.current = controls;
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
+    let pointerStart: { x: number; y: number } | null = null;
+    const onPointerDown = (event: PointerEvent) => { pointerStart = { x: event.clientX, y: event.clientY }; };
     function onClick(event: MouseEvent) {
+      if (pointerStart && Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 6) return;
       if (!modelRef.current) return;
       const rect = renderer.domElement.getBoundingClientRect();
       mouse.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
@@ -143,6 +159,7 @@ export function Mazda3TeardownPage() {
         break;
       }
     }
+    renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("click", onClick);
     const resize = () => {
       if (disposed) return;
@@ -168,7 +185,15 @@ export function Mazda3TeardownPage() {
         if (!node.userData.part) return;
         const category = node.userData.category as Category;
         if (!CATEGORIES.some((item) => item.id === category)) return;
-        next.push({ object: node, name: node.name, category, origin: node.position.clone(), explode: new THREE.Vector3(...node.userData.explode) });
+        next.push({ object: node, name: node.name, category, origin: node.position.clone(),
+          rotation: node.quaternion.clone(), explode: new THREE.Vector3(...node.userData.explode),
+          door: node.userData.door, hinge: node.userData.hinge ? new THREE.Vector3(...node.userData.hinge) : undefined,
+          openSign: node.userData.openSign || 1, wheel: node.userData.wheel,
+          wheelPivot: node.userData.wheelPivot ? new THREE.Vector3(...node.userData.wheelPivot) : undefined,
+          wheelRoll: !!node.userData.wheelRoll,
+          trunk: !!node.userData.trunk,
+          trunkPivot: node.userData.trunkPivot ? new THREE.Vector3(...node.userData.trunkPivot) : undefined,
+        });
         node.visible = partVisible(node.name, category, hiddenRef.current, cutawayRef.current);
         groupCounts[category] = (groupCounts[category] || 0) + 1;
       });
@@ -179,7 +204,10 @@ export function Mazda3TeardownPage() {
     }, (progress) => {
       if (progress.total) setLoadPercent(Math.round(progress.loaded / progress.total * 100));
     }, () => { if (!disposed) { setLoading(false); setError("Không tải được mô hình GLB. Hãy kiểm tra tệp trong thư mục public/models."); } });
-    let currentExplode = 0, currentScale = 1;
+    let currentExplode = 0, currentScale = 1, currentSteering = 0, currentTrunk = 0;
+    const currentDoors: Record<DoorId, number> = { front_L: 0, front_R: 0, rear_L: 0, rear_R: 0 };
+    const xAxis = new THREE.Vector3(1, 0, 0), yAxis = new THREE.Vector3(0, 1, 0);
+    const rotation = new THREE.Quaternion(), rolling = new THREE.Quaternion();
     const clock = new THREE.Clock();
     const animate = () => {
       frame = requestAnimationFrame(animate);
@@ -187,8 +215,34 @@ export function Mazda3TeardownPage() {
       const amount = 1 - Math.exp(-dt * 7.5);
       currentExplode += (explodeTarget.current - currentExplode) * amount;
       currentScale += (scaleTarget.current - currentScale) * amount;
-      partsRef.current.forEach(({ object, origin, explode: vector }) => {
-        object.position.copy(origin).addScaledVector(vector, currentExplode);
+      const motion = motionRef.current;
+      const assembled = explodeTarget.current === 0;
+      for (const { id } of DOORS) currentDoors[id] += ((assembled && motion.doors[id] ? 1 : 0) - currentDoors[id]) * amount;
+      currentTrunk += ((assembled && motion.trunkOpen ? 1 : 0) - currentTrunk) * amount;
+      currentSteering += ((assembled ? THREE.MathUtils.degToRad(motion.steering) : 0) - currentSteering) * amount;
+      if (assembled && motion.wheelsRunning) wheelPhase.current = (wheelPhase.current - dt * 2.8) % (Math.PI * 2);
+      partsRef.current.forEach((part) => {
+        const { object, origin, explode: vector } = part;
+        object.position.copy(origin);
+        object.quaternion.copy(part.rotation);
+        let pivot: THREE.Vector3 | undefined;
+        rotation.identity();
+        if (part.door && part.hinge) {
+          rotation.setFromAxisAngle(yAxis, currentDoors[part.door] * part.openSign * 1.08);
+          pivot = part.hinge;
+        } else if (part.trunk && part.trunkPivot) {
+          rotation.setFromAxisAngle(xAxis, -1.65 * currentTrunk);
+          pivot = part.trunkPivot;
+        } else if (part.wheel && part.wheelPivot) {
+          rotation.setFromAxisAngle(yAxis, part.wheel.startsWith("front") ? currentSteering : 0);
+          if (part.wheelRoll) rotation.multiply(rolling.setFromAxisAngle(xAxis, wheelPhase.current));
+          pivot = part.wheelPivot;
+        }
+        if (pivot) {
+          object.position.sub(pivot).applyQuaternion(rotation).add(pivot);
+          object.quaternion.premultiply(rotation);
+        }
+        object.position.addScaledVector(vector, currentExplode);
       });
       if (modelRef.current) modelRef.current.scale.setScalar(currentScale);
       // Lower the stage with the chassis so detached parts stay visible.
@@ -208,6 +262,7 @@ export function Mazda3TeardownPage() {
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("click", onClick);
       controls.dispose();
       controlsRef.current = null;
@@ -236,6 +291,26 @@ export function Mazda3TeardownPage() {
   const clearSelection = () => {
     setSelected("");
     selectedRef.current = null;
+  };
+  const resetMotion = () => {
+    setTrunkOpen(false); setDoors({ ...CLOSED_DOORS }); setWheelsRunning(false); setSteering(0); wheelPhase.current = 0;
+  };
+  const changeExplode = (value: number) => { if (value > 0) resetMotion(); setExplode(value); };
+  const toggleDoor = (id: DoorId) => {
+    setExplode(0); setHidden(new Set()); setCutaway(null); clearSelection();
+    setDoors((previous) => ({ ...previous, [id]: !previous[id] }));
+  };
+  const toggleTrunk = () => {
+    setExplode(0); setHidden(new Set()); setCutaway(null); clearSelection();
+    setTrunkOpen((previous) => !previous);
+  };
+  const inspectTrunk = () => {
+    resetMotion(); setTrunkOpen(true); setExplode(0); setMini(false);
+    setHidden(new Set()); setCutaway(null); setSpinning(false); clearSelection();
+    setActiveCategory("Cabin");
+    cameraRef.current?.position.set(1.65, 2.05, 3.65);
+    controlsRef.current?.target.set(0, .78, 1.70);
+    controlsRef.current?.update();
   };
   const focusCar = () => {
     if (!cameraRef.current || !controlsRef.current) return;
@@ -323,11 +398,11 @@ export function Mazda3TeardownPage() {
           </div>
           <div className="mazda-control-block">
             <div className="mazda-control-label"><span>MỨC THÁO RỜI</span><strong>{explode}%</strong></div>
-            <input aria-label="Mức tháo rời" type="range" min="0" max="100" value={explode} onChange={(event) => setExplode(Number(event.target.value))} style={{ "--range-progress": `${explode}%` } as React.CSSProperties} />
+            <input aria-label="Mức tháo rời" type="range" min="0" max="100" value={explode} onChange={(event) => changeExplode(Number(event.target.value))} style={{ "--range-progress": `${explode}%` } as React.CSSProperties} />
             <div className="mazda-range-labels"><span>HOÀN CHỈNH</span><span>THÁO TUNG</span></div>
             <div className="mazda-action-row">
-              <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); setExplode(100); focusCar(); }} disabled={loading || !!error}><Maximize2 size={15} /> Tháo toàn bộ</button>
-              <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); setExplode(0); focusCar(); }} disabled={loading || !!error}><RotateCcw size={15} /> Lắp lại</button>
+              <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); changeExplode(100); focusCar(); }} disabled={loading || !!error}><Maximize2 size={15} /> Tháo toàn bộ</button>
+              <button type="button" onClick={() => { setHidden(new Set()); setCutaway(null); resetMotion(); setExplode(0); focusCar(); }} disabled={loading || !!error}><RotateCcw size={15} /> Lắp lại</button>
             </div>
           </div>
           <div className="mazda-secondary-row">
@@ -339,6 +414,22 @@ export function Mazda3TeardownPage() {
             <button type="button" onClick={inspectCabin} disabled={loading || !!error}>Khoang lái</button>
             <button type="button" onClick={inspectEngine} disabled={loading || !!error}>Khoang máy</button>
             <button type="button" onClick={inspectFrame} disabled={loading || !!error}>Khung gầm</button>
+          </div>
+          <div className="mazda-motion-block">
+            <div className="mazda-control-label"><span>CỬA & CHUYỂN ĐỘNG</span><strong>LIVE</strong></div>
+            <div className="mazda-door-buttons">
+              {DOORS.map(({ id, label }) => <button key={id} type="button" aria-pressed={doors[id]} disabled={loading || !!error} onClick={() => toggleDoor(id)}>{doors[id] ? "Đóng" : "Mở"} {label.toLowerCase()}</button>)}
+            </div>
+            <div className="mazda-action-row">
+              <button type="button" aria-pressed={trunkOpen} disabled={loading || !!error} onClick={toggleTrunk}>{trunkOpen ? "Đóng cốp sau" : "Mở cốp sau"}</button>
+              <button type="button" disabled={loading || !!error} onClick={inspectTrunk}>Xem khoang cốp</button>
+            </div>
+            <div className="mazda-action-row">
+              <button type="button" disabled={loading || !!error} onClick={() => { setExplode(0); setDoors({ ...CLOSED_DOORS }); }}>{"Đóng tất cả cửa"}</button>
+              <button type="button" aria-pressed={wheelsRunning} disabled={loading || !!error} onClick={() => { setExplode(0); setWheelsRunning((value) => !value); }}>{wheelsRunning ? "Dừng bánh xe" : "Quay bánh xe"}</button>
+            </div>
+            <label className="mazda-steering-label" htmlFor="mazda-steering"><span>ĐÁNH LÁI BÁNH TRƯỚC</span><strong>{steering}°</strong></label>
+            <input id="mazda-steering" aria-label="Góc đánh lái" type="range" min="-28" max="28" step="1" value={steering} disabled={loading || !!error} onChange={(event) => { setExplode(0); setSteering(Number(event.target.value)); }} />
           </div>
           <div className="mazda-parts-heading"><span>KHÁM PHÁ CẤU TẠO</span><span>{categories.length} CỤM</span></div>
           <div className="mazda-categories">

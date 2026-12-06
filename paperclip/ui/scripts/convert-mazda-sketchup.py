@@ -133,7 +133,7 @@ def normalize_model(doc, binary):
         })
         return len(accessors) - 1
 
-    def split_wheels(primitives):
+    def split_quadrants(primitives, split_z=0, force_front=False):
         parts = defaultdict(list)
         for prim in primitives:
             coord = data_for(prim["attributes"]["POSITION"], "<f4", 3)
@@ -143,7 +143,7 @@ def normalize_model(doc, binary):
             del coord
             for front in [True, False]:
                 for left in [True, False]:
-                    subset = triangles[((centers[:, 2] < 0) == front) & ((centers[:, 0] < 0) == left)]
+                    subset = triangles[(((centers[:, 2] < split_z) | force_front) == front) & ((centers[:, 0] < 0) == left)]
                     if not subset.size:
                         continue
                     vertices, order = np.unique(subset.reshape(-1), return_inverse=True)
@@ -168,9 +168,16 @@ def normalize_model(doc, binary):
         }})
 
     for key, primitives in groups.items():
+        moving_glass = {"windowsG#1": "glass", "ChromeTrimG1#1": "belt_trim",
+                        "SideMirrorG#1": "mirror", "SideMirrorsG": "mirror_glass"}
+        if key in moving_glass:
+            for (front, left), parts in split_quadrants(primitives, .25, "Mirror" in key).items():
+                name = f"Door_{moving_glass[key]}_{'front' if front else 'rear'}_{'L' if left else 'R'}"
+                append_part(name, "Glass_Lights", (-1.43 if left else 1.43,.30,-.20 if front else .31), key, parts)
+            continue
         if key in WHEEL_COMPONENTS:
             prefix = "Rim" if key == "RimsG#1" else "Tire"
-            for (front, left), parts in split_wheels(primitives).items():
+            for (front, left), parts in split_quadrants(primitives).items():
                 name = f"{prefix}_{'front' if front else 'rear'}_{'L' if left else 'R'}"
                 width = 1.48 if prefix == "Rim" else 1.25
                 append_part(name, "Wheels_Brakes", (-width if left else width, -.06, -.27 if front else .27), key, parts)
@@ -360,6 +367,10 @@ def main():
     if args.cabin:
         merge_parts(doc, binary, args.cabin)
         doc["asset"]["extras"]["cabinSource"] = "Custom cabin with Mint CC0 seats and steering wheel"
+    from mazda_motion import annotate_motion, fit_door_linings
+    if args.cabin:
+        fit_door_linings(doc, binary)
+    annotate_motion(doc)
     compact_materials(doc, binary)
     args.output.write_bytes(write_container(doc, keep_referenced_geometry(doc, binary)))
     print(f"Reference mechanical parts: {counts}; vehicle dimensions (L/H/W): {size.round(3)} m")

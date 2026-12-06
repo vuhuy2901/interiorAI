@@ -3,7 +3,7 @@
 | Trường | Giá trị |
 |---|---|
 | Trạng thái | FROZEN |
-| Phiên bản hợp đồng | 1.1 |
+| Phiên bản hợp đồng | 1.2 |
 | Owner | Codex |
 | Người chấp thuận | Yêu cầu trực tiếp của người dùng kèm hai ảnh lỗi |
 | Ngày tạo / Frozen at | 2026-12-06 |
@@ -71,3 +71,15 @@ Chưa đóng.
 - Đo: đầu donor cũ Z=2.367 m, thân xả đã thu về khoảng 2.020 m, đầu tròn mới Z=2.205 m; giữ phần donor trước Z=1.5 m và trục bánh.
 - git diff --check PASS. Chưa chạy build UI ở lượt riêng này vì người dùng tiếp tục yêu cầu tương tác mở cửa/bánh; build sẽ chạy trên bản tích hợp tiếp theo.
 - AC-01/AC-02/AC-03 đạt sau CR-001. Bản đầu xả khuất đã được thay bằng đầu tròn nhìn thấy. Source vẫn là mô hình ghép minh họa.
+
+### CR-002 — Thu đầu xả sát cản theo ảnh cận
+- Người dùng nhận xét đầu xả sáng vẫn dài và xấu, cho phép làm lại hoặc bỏ phần này.
+- Chấp thuận: yêu cầu trực tiếp trong chat. Giữ đường xả bên trong, làm lại hai miệng nhỏ với chiều dài khoảng 3 cm, đặt cao/sát cản hơn; bỏ thân chrome 12 cm đang lộ. Không thay thân xe.
+- AC-02 thay thế phần hình thức: ảnh sau và nghiêng không còn ống chrome dài treo bên ngoài; chỉ còn mép miệng xả nhỏ dưới cản. Giữ bằng chứng bản trước chưa đạt ở ảnh người dùng.
+- Version 1.2 FROZEN trước chỉnh.
+
+### Checkpoint tích hợp ngày 2026-12-06
+- Bản tích hợp với FEAT-172: 538 chi tiết; động cơ 31 phần, bốn nhóm cửa và 8 node lăn bánh giữ nguyên. Build UI PASS 13.46 s, GLB finite/index validation PASS, diff check PASS.
+- FEAT-170 CR-002: sleeve chrome dài .03 m, mép ngoài Z=2.1335; chưa nghiệm thu ảnh cận cuối riêng.
+- FEAT-171 CR-002: bổ sung thành đứng xuống Y=.205 dọc hai bậc và bốn endcap. Bản build trước cốp PASS 12.54 s. Lượt chụp ảnh cuối bị người dùng Escape, không coi ảnh khe sàn đã đạt. Lượt hiện tại native Chrome bị thao tác người dùng xen vào; chưa hoàn tất kiểm ảnh sau cùng.
+- Giữ trạng thái chưa đóng, bảo lưu các phản hồi thất bại và yêu cầu nghiệm thu còn lại.
