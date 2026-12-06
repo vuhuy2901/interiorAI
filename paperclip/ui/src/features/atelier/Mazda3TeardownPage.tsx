@@ -56,10 +56,12 @@ export function Mazda3TeardownPage() {
   const [activeCategory, setActiveCategory] = useState<Category>("Body");
   const [selected, setSelected] = useState("");
   const [partQuery, setPartQuery] = useState("");
+  const [tagAnimation, setTagAnimation] = useState(true);
   const tagRef = useRef<HTMLDivElement>(null);
   const tagWireRef = useRef<SVGPathElement>(null);
   const tagDotRef = useRef<SVGCircleElement>(null);
   const selectionRef = useRef<MazdaPartSelection | null>(null);
+  useEffect(() => { selectionRef.current?.setAnimationEnabled(tagAnimation); }, [tagAnimation]);
   const [hidden, setHidden] = useState<Set<Category>>(new Set());
   const [cutaway, setCutaway] = useState<Cutaway>(null);
   const [doors, setDoors] = useState({ ...CLOSED_DOORS });
@@ -86,14 +88,12 @@ export function Mazda3TeardownPage() {
     if (!host) return;
     let disposed = false;
     let frame = 0;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const selection = new MazdaPartSelection(
       () => ({ card: tagRef.current, wire: tagWireRef.current, dot: tagDotRef.current }),
       (object) => {
         selectedRef.current = object; setSelected(object?.name || "");
         if (object) setActiveCategory(object.userData.category as Category);
       },
-      () => reducedMotion.matches,
     );
     selectionRef.current = selection;
     const scene = new THREE.Scene();
@@ -497,6 +497,7 @@ export function Mazda3TeardownPage() {
               <div className="mazda-action-row"><button type="button" onClick={focusSelected}><Crosshair size={14} />Xem gần</button><button type="button" onClick={clearSelection}>Bỏ chọn</button></div>
               <details className="mazda-source-name"><summary>Tên trong tệp mô hình</summary><code>{selectedPart.name}</code></details>
             </> : <><span className="mazda-overline">KHÁM PHÁ LINH KIỆN</span><strong>{groupName}</strong><p className="mazda-part-description">Chạm vào xe hoặc chọn trong danh sách để xem tên và cụm bộ phận.</p></>}
+            <label className="mazda-tag-motion"><input type="checkbox" checked={tagAnimation} onChange={event => setTagAnimation(event.target.checked)} />Hiệu ứng trượt của tag</label>
             <label className="mazda-part-search"><Search size={15} /><input type="search" aria-label="Tìm linh kiện" placeholder="Tìm ghế, cần số, động cơ…" value={partQuery} onChange={event => setPartQuery(event.target.value)} /></label>
             <div className="mazda-result-count">{matches.length} linh kiện{partQuery ? " phù hợp" : " trong cụm"}</div>
             <div className="mazda-part-results" aria-label="Danh sách linh kiện">

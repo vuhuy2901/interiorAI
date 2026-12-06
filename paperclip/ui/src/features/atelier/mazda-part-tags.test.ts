@@ -30,17 +30,21 @@ describe("Mazda part catalogue", () => {
     }
   });
 });
-function fixture(reducedMotion = false) {
+function fixture() {
   const style=()=>({visibility:"",transform:"",transformOrigin:"",opacity:"",clipPath:"",pointerEvents:""});
   const card={style:style(),offsetWidth:220,offsetHeight:140,dataset:{part:""}};
   const wire={style:style(),setAttribute:vi.fn()},dot={style:style(),setAttribute:vi.fn()};
   const changed=vi.fn();
   const overlay={card:card as typeof card | null,wire,dot};
-  const selection=new MazdaPartSelection(()=>overlay as never,changed,()=>reducedMotion);
+  const selection=new MazdaPartSelection(()=>overlay as never,changed);
   const camera=new THREE.PerspectiveCamera(45,1,.1,100);camera.position.z=5;camera.updateMatrixWorld();
   const parent=new THREE.Group();const material=new THREE.MeshStandardMaterial();
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(),material);parent.add(mesh);parent.updateMatrixWorld(true);
-  return {card,wire,dot,selection,changed,camera,parent,mesh,material,overlay};
+  function paintFrames(from: number, to: number, width = 800) {
+    for (let time = from; time < to; time += 16) selection.update(camera,width,500,time);
+    selection.update(camera,width,500,to);
+  }
+  return {card,wire,dot,selection,changed,camera,parent,mesh,material,overlay,paintFrames};
 }
 describe("selection lifecycle and moving anchor", () => {
   it("follows parent motion and restores shared materials when switching or clearing", () => {
@@ -70,11 +74,11 @@ describe("horizontal tag reveal from the picked part", () => {
     expect(f.card.style.opacity).toBe("0");expect(f.card.style.clipPath).toBe("inset(0 100% 0 0)");
     expect(f.card.style.transform).toBe("translate3d(400px,180px,0)");
     expect(f.wire.setAttribute).toHaveBeenLastCalledWith("d","M 400 250 L 400 250 L 400 250");
-    f.selection.update(f.camera,800,500,1130);expect(f.card.style.opacity).toBe("0");
+    f.paintFrames(1000,1130);expect(f.card.style.opacity).toBe("0");
     expect(f.wire.setAttribute.mock.lastCall?.[1]).not.toBe("M 400 250 L 400 250 L 400 250");
-    f.selection.update(f.camera,800,500,1450);expect(f.card.style.clipPath).toBe("inset(0 50% 0 0)");
+    f.paintFrames(1130,1590);expect(f.card.style.clipPath).toBe("inset(0 50% 0 0)");
     expect(f.card.style.transform).toBe("translate3d(436px,180px,0)");expect(f.card.style.pointerEvents).toBe("none");
-    f.selection.update(f.camera,800,500,1760);expect(f.card.style.transform).toBe("translate3d(472px,180px,0)");
+    f.paintFrames(1590,2000);expect(f.card.style.transform).toBe("translate3d(472px,180px,0)");
     expect(f.card.style.clipPath).toBe("inset(0 0% 0 0)");expect(f.card.style.opacity).toBe("1");expect(f.card.style.pointerEvents).toBe("auto");
     f.selection.clear();
   });
@@ -83,16 +87,27 @@ describe("horizontal tag reveal from the picked part", () => {
     f.overlay.card=null;f.selection.update(f.camera,800,500,1000);
     f.overlay.card=f.card;f.card.dataset.part="old-part";f.selection.update(f.camera,800,500,2000);expect(f.card.style.visibility).toBe("hidden");
     f.card.dataset.part="new-part";f.selection.update(f.camera,800,500,9000);expect(f.card.style.opacity).toBe("0");
-    f.selection.update(f.camera,800,500,9760);expect(f.card.style.opacity).toBe("1");
-    f.selection.select(f.mesh);f.selection.update(f.camera,800,500,10000);expect(f.card.style.opacity).toBe("0");f.selection.clear();
+    f.paintFrames(9000,10000);expect(f.card.style.opacity).toBe("1");
+    f.selection.select(f.mesh);f.selection.update(f.camera,800,500,11000);expect(f.card.style.opacity).toBe("0");f.selection.clear();
   });
   it("opens towards the left near the right viewport edge", () => {
     const f=fixture();f.selection.select(f.mesh);f.selection.update(f.camera,500,500,1000);
     expect(f.card.style.clipPath).toBe("inset(0 0 0 100%)");
-    f.selection.update(f.camera,500,500,1760);expect(f.card.style.clipPath).toBe("inset(0 0 0 0%)");f.selection.clear();
+    f.paintFrames(1000,2000,500);expect(f.card.style.clipPath).toBe("inset(0 0 0 0%)");f.selection.clear();
   });
-  it("shows the final panel immediately for reduced motion", () => {
-    const f=fixture(true);f.selection.select(f.mesh);f.selection.update(f.camera,800,500,1000);
-    expect(f.card.style.opacity).toBe("1");expect(f.card.style.transform).toBe("translate3d(472px,180px,0)");expect(f.card.style.clipPath).toBe("inset(0 0% 0 0)");f.selection.clear();
+  it("retains intermediate frames after a long rendering stall", () => {
+    const f=fixture();f.selection.select(f.mesh);f.paintFrames(1000,1240);
+    const before=f.card.style.transform;
+    f.selection.update(f.camera,800,500,5000);
+    expect(f.card.style.transform).not.toBe(before);
+    expect(f.card.style.pointerEvents).toBe("none");
+    f.paintFrames(5000,6000);expect(f.card.style.pointerEvents).toBe("auto");f.selection.clear();
+  });
+  it("can finish the slide immediately or replay it using the viewer preference", () => {
+    const f=fixture();f.selection.select(f.mesh);f.paintFrames(1000,1240);
+    f.selection.setAnimationEnabled(false);f.selection.update(f.camera,800,500,1256);
+    expect(f.card.style.opacity).toBe("1");expect(f.card.style.transform).toBe("translate3d(472px,180px,0)");expect(f.card.style.clipPath).toBe("inset(0 0% 0 0)");
+    f.selection.setAnimationEnabled(true);f.selection.update(f.camera,800,500,1272);
+    expect(f.card.style.opacity).toBe("0");expect(f.card.style.clipPath).toBe("inset(0 100% 0 0)");f.selection.clear();
   });
 });

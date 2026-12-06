@@ -3,7 +3,7 @@
 | Trường | Giá trị |
 |---|---|
 | Trạng thái | VERIFYING |
-| Phiên bản hợp đồng | 1.2 |
+| Phiên bản hợp đồng | 1.3 |
 | Owner | Codex |
 | Người chấp thuận | Người dùng yêu cầu nhấn linh kiện có tag, tên và bộ phận, giao diện đẹp |
 | Ngày tạo / Frozen at | 2026-12-06 |
@@ -80,3 +80,10 @@ Chưa đóng.
 - Bằng chứng timed controller, chưa có quay/chụp live animation đủ các frame. Giữ VERIFYING cho nghiệm thu hình thức; không xóa phản hồi CR-002 về bản trước.
 
 - Exact CR-002 implementation revision: `89aeec7b15faf8c6c0e8dce14f98634d84cd24a2`. Following documentation-only commit records this hash.
+
+### CR-003 • Cho phép xem hiệu ứng trên máy đang giảm chuyển động
+
+- Người dùng thử CR-002 và vẫn thấy tag bật ngay. Phiên bản này được chấp thuận bằng yêu cầu trực tiếp ngày 2026-12-06 và FROZEN trước chỉnh.
+- AC-05 mới: trang Mazda chạy hiệu ứng tag khi chọn linh kiện theo yêu cầu, kể cả khi Windows giảm chuyển động. Nút «Hiệu ứng tag» trong viewer cho phép tắt riêng hiệu ứng này. Khi tắt, lần chọn hiện tại hoàn tất ngay và những lần chọn tiếp theo xuất hiện ngay. Các thiết lập hệ điều hành giữ nguyên.
+- Giữ điểm neo bám 3D. Đường nối dẫn trước, thẻ mở ngang và trượt đến vị trí đích trong khoảng 1 giây khi đủ tốc độ. Giới hạn bước thời gian để khung hình chậm không nuốt hết phần trượt. Chọn lại hoặc chọn linh kiện mới chạy lại từ đầu.
+- Phạm vi gồm viewer, controller, CSS của nút nếu cần và kiểm thử tập trung. Xác minh tùy chọn trên chính trang preview và ghi bằng chứng cho các trạng thái trung gian. Rollback riêng CR-003 về `49a9d5b2`.

@@ -2,6 +2,11 @@ import * as THREE from "three";
 import { placePartTag } from "./mazda-part-catalog";
 
 type Overlay = { card: HTMLDivElement | null; wire: SVGPathElement | null; dot: SVGCircleElement | null };
+const CONNECTOR_DURATION = 300;
+const PANEL_DELAY = 180;
+const PANEL_DURATION = 820;
+const MAX_FRAME_STEP = 85;
+
 /** Owns temporary selection materials and a local-space anchor, independent of React renders. */
 export class MazdaPartSelection {
   object: THREE.Object3D | null = null;
@@ -11,11 +16,26 @@ export class MazdaPartSelection {
   private bounds = new THREE.Box3();
   private originals: Array<{ mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }> = [];
   private clones: THREE.Material[] = [];
-  private enteredAt: number | null = null;
-  constructor(private overlay: () => Overlay, private changed: (object: THREE.Object3D | null) => void, private reducedMotion: () => boolean = () => false) {}
+  private lastFrame: number | null = null;
+  private elapsed = 0;
+  private animationEnabled = true;
+
+  constructor(private overlay: () => Overlay, private changed: (object: THREE.Object3D | null) => void) {}
+
+  setAnimationEnabled(enabled: boolean) {
+    if (this.animationEnabled === enabled) return;
+    this.animationEnabled = enabled;
+    this.restartReveal();
+  }
+
+  private restartReveal() {
+    this.lastFrame = null;
+    this.elapsed = 0;
+  }
+
   select(object: THREE.Object3D, hitPoint?: THREE.Vector3) {
     this.clear(false);
-    this.enteredAt = null;
+    this.restartReveal();
     this.object = object;
     object.updateWorldMatrix(true, true);
     if (hitPoint) this.anchor.copy(hitPoint);
@@ -64,9 +84,13 @@ export class MazdaPartSelection {
     const x=(p.x+1)*width/2, y=(1-p.y)*height/2;
     const w=card.offsetWidth, h=card.offsetHeight;
     const {left,top}=placePartTag(x,y,width,height,w,h);
-    this.enteredAt ??= now;
-    const elapsed=this.reducedMotion() ? 760 : Math.max(0,now-this.enteredAt);
-    const panelProgress=THREE.MathUtils.clamp((elapsed-140)/620,0,1);
+    // WebGL can block a frame during selection. Resume with a bounded step so
+    // the user still sees intermediate positions after the frame is painted.
+    const duration = PANEL_DELAY + PANEL_DURATION;
+    const frameStep = this.lastFrame === null ? 0 : THREE.MathUtils.clamp(now - this.lastFrame, 0, MAX_FRAME_STEP);
+    this.lastFrame = now;
+    this.elapsed = this.animationEnabled ? Math.min(duration, this.elapsed + frameStep) : duration;
+    const panelProgress=THREE.MathUtils.clamp((this.elapsed-PANEL_DELAY)/PANEL_DURATION,0,1);
     const ease=panelProgress*panelProgress*(3-2*panelProgress);
     const opensRight=left+w/2>=x;
     const startX=opensRight ? x : x-w;
@@ -77,7 +101,7 @@ export class MazdaPartSelection {
     card.style.pointerEvents=panelProgress===1 ? "auto" : "none";
     const endX=x<left ? left : x>left+w ? left+w : x;
     const endY=Math.max(top+12,Math.min(y,top+h-12));
-    const lineEase=1-Math.pow(1-Math.min(1,elapsed/260),3);
+    const lineEase=THREE.MathUtils.smoothstep(this.elapsed,0,CONNECTOR_DURATION);
     const lineX=THREE.MathUtils.lerp(x,endX,lineEase), lineY=THREE.MathUtils.lerp(y,endY,lineEase);
     wire.setAttribute("d",`M ${x} ${y} L ${(x+lineX)/2} ${y} L ${lineX} ${lineY}`);
     dot.setAttribute("cx",String(x)); dot.setAttribute("cy",String(y));
