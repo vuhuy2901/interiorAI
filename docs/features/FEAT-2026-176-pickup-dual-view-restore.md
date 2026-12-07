@@ -8,7 +8,7 @@
 | Approver | User request to restore the prior Pickup interface |
 | Created / frozen | 2026-12-07 |
 | Starting revision | `49ebc041898c2382616e402102af95d9b931b80d` |
-| Final revision | Pending |
+| Final revision | `0badb1ed7079cfd7e3e2ed32aeb9d4e7fada127c` |
 
 ## 1. Context and goal
 
@@ -95,7 +95,7 @@ Rollback point and method: keep the original active-worktree files as the starti
 
 | CR | Date | Change | Reason | Impact | Approval | Version |
 |---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — |
+| â€” | â€” | â€” | â€” | â€” | â€” | â€” |
 
 ## 11. Implementation log
 
@@ -109,7 +109,7 @@ Rollback point and method: keep the original active-worktree files as the starti
 |---|---|---|---|---|
 | 2026-12-07 | `49ebc041` + working tree | `pnpm --filter @paperclipai/ui build` | PASS | Production Vite bundle generated; includes `pickup-dual-viewer` and underbody pane code. |
 | 2026-12-07 | `49ebc041` + working tree | Direct `pnpm exec tsc -b --pretty false` | Existing unrelated failures only | No diagnostics in restored Atelier modules; remaining errors are in AtelierWorkflowMonitor, FurniMeshLibraryPanel, and generated Storybook feature-map references. |
-| 2026-12-07 | `49ebc041` + working tree | `git diff --check`; pickup API/GLB metadata inspection | PASS | Active project hash matches GLB SHA-256 `D14AD71D…`; model contains chassis, drivetrain, engine, cabin, body and hood semantic nodes. |
+| 2026-12-07 | `49ebc041` + working tree | `git diff --check`; pickup API/GLB metadata inspection | PASS | Active project hash matches GLB SHA-256 `D14AD71Dâ€¦`; model contains chassis, drivetrain, engine, cabin, body and hood semantic nodes. |
 | 2026-12-07 | `49ebc041` + working tree | Live browser inspection | BLOCKED | CUA browser host unavailable; local server root returns HTTP 200. |
 
 ## 13. Outcome and close
