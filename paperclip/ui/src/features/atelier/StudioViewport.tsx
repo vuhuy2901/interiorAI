@@ -35,7 +35,7 @@ import {
   snapshotFurniture,
   type DeliverySnapshot,
 } from './furnitureDeliveryAnimation'
-import { attachConstructionPlayback, buildConstructionItems, constructionKey, commandEvent } from './constructionHistory'
+import { attachConstructionPlayback, buildConstructionItems, constructionKey, commandEvent, PICKUP_ASSEMBLY_EVENT, PICKUP_ASSEMBLY_HASH } from './constructionHistory'
 import { externalSceneTourConfig } from './externalSceneTourConfig'
 import { Eye, Sparkles, Layers } from 'lucide-react'
 import { attachFirstPersonTour, type TourState } from './firstPersonTour'
@@ -43,8 +43,11 @@ import { TourControls } from './TourControls'
 import { ConstructionLabel } from './ConstructionLabel'
 import { buildWallSolidSegments, resolveWallOpeningPlacement } from './wallOpenings'
 
+const PICKUP_UNDERFRAME_MIN_DISPLAY_Y_METERS = 0.3
+
 interface StudioViewportProps {
   project: any
+  isolatedPartView?: 'underbody'
   materialsDb: any
   pbrMaterials?: MaterialDefinitionValue[]
   viewMode: 'split' | '2d' | '3d'
@@ -66,6 +69,7 @@ interface StudioViewportProps {
     parentName: string
     dimensionsMm: [number, number, number]
   }>) => void
+  onExternalSceneMetrics?: (metrics: { meshCount: number; materialCount: number; textureCount: number }) => void
   captureRef?: React.MutableRefObject<(() => string | null) | null>
   visibleLayers?: {
     dimensions: boolean
@@ -380,6 +384,7 @@ function detectExternalCeilingLevels(sourceRoot: THREE.Object3D, bounds: THREE.B
 export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
   ({
     project,
+    isolatedPartView,
     materialsDb,
     pbrMaterials = [],
     viewMode,
@@ -396,6 +401,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
     cameraCommand,
     cutawayEnabled = false,
     onExternalSceneObjects,
+    onExternalSceneMetrics,
     captureRef,
     visibleLayers = {
       dimensions: true,
@@ -416,6 +422,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
     const [ceilingVisible, setCeilingVisible] = useState<boolean>(false)
     const [ssaoEnabled, setSsaoEnabled] = useState<boolean>(true)
     const [hdriLoaded, setHdriLoaded] = useState<boolean>(false)
+    const [isolatedPartAvailable, setIsolatedPartAvailable] = useState(false)
     const [externalPlanInfo, setExternalPlanInfo] = useState<{
       widthMm: number
       depthMm: number
@@ -441,6 +448,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
     }>>([])
     const [splitPercent, setSplitPercent] = useState(50)
     const externalPlaybackCleanupRef = useRef<(() => void) | null>(null)
+    const pickupAssemblyCleanupRef = useRef<(() => void) | null>(null)
     const deliveryPausedRef = useRef(false)
     const lastHandledDeliveryTriggerRef = useRef(0)
     const [deliveryPaused, setDeliveryPaused] = useState(false)
@@ -1116,6 +1124,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
             sourceRoot.scale.set(scale[0] ?? 1, scale[1] ?? 1, scale[2] ?? 1)
             sourceRoot.updateMatrixWorld(true)
             let meshIndex = 0
+            const externalMaterialUuids = new Set<string>()
+            const externalTextureUuids = new Set<string>()
             const externalObjects: Array<{
               id: string
               name: string
@@ -1129,6 +1139,12 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
               for (const material of sourceMaterials) {
                 if (!material || !(material as THREE.MeshStandardMaterial).isMeshStandardMaterial) continue
                 const pbr = material as THREE.MeshStandardMaterial
+                externalMaterialUuids.add(pbr.uuid)
+                for (const value of Object.values(material)) {
+                  if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
+                    externalTextureUuids.add((value as THREE.Texture).uuid)
+                  }
+                }
                 for (const texture of [pbr.map, pbr.normalMap, pbr.roughnessMap, pbr.metalnessMap, pbr.aoMap]) {
                   if (!texture) continue
                   texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
@@ -1155,34 +1171,109 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
                 sourceRoot.add(highlight)
               }
             })
+            onExternalSceneMetrics?.({
+              meshCount: meshIndex,
+              materialCount: externalMaterialUuids.size,
+              textureCount: externalTextureUuids.size,
+            })
+            const grouped = buildConstructionItems(sourceRoot, externalScene.sha256)
+            const pickupAssembly = String(externalScene.sha256 ?? '').toUpperCase() === PICKUP_ASSEMBLY_HASH
+            if (pickupAssembly) {
+              const underframeItems = grouped.filter(item => item.id === 'construction:pickup-chassis'
+                || item.id === 'construction:pickup-drivetrain' || item.id === 'construction:pickup-engine')
+              const chassisItem = underframeItems.find(item => item.id === 'construction:pickup-chassis')
+              const underframeLift = chassisItem
+                ? Math.max(0, PICKUP_UNDERFRAME_MIN_DISPLAY_Y_METERS - chassisItem.bounds.min.y)
+                : 0
+              for (const item of underframeItems) for (const mesh of item.meshes) {
+                const liftedWorldPosition = mesh.getWorldPosition(new THREE.Vector3())
+                liftedWorldPosition.y += underframeLift
+                mesh.parent?.worldToLocal(liftedWorldPosition)
+                mesh.position.copy(liftedWorldPosition)
+              }
+              if (underframeItems.length) {
+                sourceRoot.updateMatrixWorld(true)
+                for (const item of underframeItems) {
+                  item.bounds.makeEmpty()
+                  item.meshes.forEach(mesh => item.bounds.union(new THREE.Box3().setFromObject(mesh)))
+                }
+              }
+            }
+            const isolatedPartItems = isolatedPartView === 'underbody'
+              ? grouped.filter(item => item.id === 'construction:pickup-chassis'
+                || item.id === 'construction:pickup-drivetrain' || item.id === 'construction:pickup-engine')
+              : []
+            const isolatedPartMeshes = new Set(isolatedPartItems.flatMap(item => item.meshes))
+            const isolatedPartBounds = new THREE.Box3()
+            isolatedPartItems.forEach(item => isolatedPartBounds.union(item.bounds))
+            if (isolatedPartView) {
+              sourceRoot.traverse(node => {
+                if ((node as THREE.Mesh).isMesh) node.visible = isolatedPartMeshes.has(node as THREE.Mesh)
+              })
+              setIsolatedPartAvailable(isolatedPartMeshes.size > 0)
+              if (isolatedPartMeshes.size > 0) {
+                for (let index = pickableMeshes.length - 1; index >= 0; index -= 1) {
+                  if (!isolatedPartMeshes.has(pickableMeshes[index]! as THREE.Mesh)) pickableMeshes.splice(index, 1)
+                }
+                for (const [id, mesh] of objectRoots) if (!isolatedPartMeshes.has(mesh as THREE.Mesh)) objectRoots.delete(id)
+              }
+            }
             scene.add(sourceRoot)
-            const sourceBounds = new THREE.Box3().setFromObject(sourceRoot)
+            const sourceBounds = isolatedPartItems.length > 0 ? isolatedPartBounds : new THREE.Box3().setFromObject(sourceRoot)
             const sourceSize = sourceBounds.getSize(new THREE.Vector3())
             externalBoundsRef.current = sourceBounds.clone()
-            const cutHeight = sourceBounds.min.y + Math.min(1.5, Math.max(0.9, sourceSize.y * 0.55))
-            setExternalPlanInfo({
-              widthMm: Math.round(sourceSize.x * 1000),
-              depthMm: Math.round(sourceSize.z * 1000),
-              cutHeightMm: Math.round((cutHeight - sourceBounds.min.y) * 1000),
-              minXmm: Math.round(sourceBounds.min.x * 1000),
-              minZmm: Math.round(sourceBounds.min.z * 1000),
-            })
+            if (!isolatedPartView) {
+              const cutHeight = sourceBounds.min.y + Math.min(1.5, Math.max(0.9, sourceSize.y * 0.55))
+              setExternalPlanInfo({
+                widthMm: Math.round(sourceSize.x * 1000), depthMm: Math.round(sourceSize.z * 1000),
+                cutHeightMm: Math.round((cutHeight - sourceBounds.min.y) * 1000),
+                minXmm: Math.round(sourceBounds.min.x * 1000), minZmm: Math.round(sourceBounds.min.z * 1000),
+              })
+            }
             const viewerState = ((window as any).__ATELIER_VIEWER_STATE__ ||= {})
-            viewerState.externalScene = {
-              assetId: externalScene.asset_id,
-              meshCount: meshIndex,
-              boundsMin: sourceBounds.min.toArray(),
-              boundsMax: sourceBounds.max.toArray(),
-              boundsSize: sourceSize.toArray(),
-              rootTransform: transform,
+            viewerState[isolatedPartView ? 'pickupUnderbodyScene' : 'externalScene'] = {
+              assetId: externalScene.asset_id, meshCount: isolatedPartView ? isolatedPartMeshes.size : meshIndex,
+              boundsMin: sourceBounds.min.toArray(), boundsMax: sourceBounds.max.toArray(),
+              boundsSize: sourceSize.toArray(), rootTransform: transform,
             }
             camera.near = Math.max(0.01, sourceSize.length() / 5000)
             camera.far = Math.max(100, sourceSize.length() * 20)
             camera.updateProjectionMatrix()
             cameraControllerRef.current?.fit(sourceBounds)
-
-            const grouped = buildConstructionItems(sourceRoot, externalScene.sha256)
-            for (const f of furniture) {
+            if (isolatedPartView && isolatedPartItems.length > 0) {
+              const center = sourceBounds.getCenter(new THREE.Vector3())
+              const verticalHalfFov = THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2
+              const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * Math.max(0.1, camera.aspect))
+              const distance = Math.max(sourceSize.y / (2 * Math.tan(verticalHalfFov)),
+                Math.max(sourceSize.x, sourceSize.z) / (2 * Math.tan(horizontalHalfFov))) * 1.8
+              camera.position.copy(center).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(distance))
+              camera.lookAt(center)
+              cameraControllerRef.current?.controls.target.copy(center)
+              cameraControllerRef.current?.controls.update()
+            }
+            const pickupAssemblyKey = constructionKey(project.project_id, externalScene.sha256)
+            if (pickupAssembly && !isolatedPartView) {
+              const applyAssemblyStage = (stage: number | null) => {
+                grouped.forEach((item, index) => {
+                  if (!item.id.startsWith('construction:pickup-')) return
+                  item.meshes.forEach(mesh => { mesh.visible = stage === null || index <= stage })
+                })
+                viewerState.externalScene.assemblyStage = stage
+                viewerState.externalScene.assemblyVisibleGroups = grouped
+                  .filter(item => item.id.startsWith('construction:pickup-'))
+                  .filter((_, index) => stage === null || index <= stage).map(item => item.id)
+                renderScene()
+              }
+              const requestedStage = (window as any).__ATELIER_PICKUP_ASSEMBLY_STAGE__
+              applyAssemblyStage(requestedStage === null ? null : Number.isInteger(requestedStage) ? requestedStage : 0)
+              const onAssemblyStage = (event: Event) => {
+                const detail = (event as CustomEvent<{ key: string; stage: number | null }>).detail
+                if (detail?.key === pickupAssemblyKey) applyAssemblyStage(detail.stage)
+              }
+              window.addEventListener(PICKUP_ASSEMBLY_EVENT, onAssemblyStage)
+              pickupAssemblyCleanupRef.current = () => window.removeEventListener(PICKUP_ASSEMBLY_EVENT, onAssemblyStage)
+            }
+            for (const f of isolatedPartView ? [] : furniture) {
               const sourceGroup = furnitureGroups.get(f.id)
               if (!sourceGroup) continue
               sourceGroup.updateWorldMatrix(true, true)
@@ -1199,7 +1290,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
                 floorBounds: floorObject ? new THREE.Box3().setFromObject(floorObject) : undefined,
               })
             }
-            setExternalPlanObjects(grouped.map(item => ({
+            if (!isolatedPartView) setExternalPlanObjects(grouped.map(item => ({
               id: item.id,
               name: item.name,
               floor: item.floor,
@@ -1228,27 +1319,49 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
                 maxZmm: Math.round(box.max.z * 1000),
               })
             })
-            setExternalPlanWalls(inferredWalls)
-            onExternalSceneObjects?.(grouped)
-            const detectedCeilingLevels = detectExternalCeilingLevels(sourceRoot, sourceBounds)
-            externalLightingLayer = createExternalLightingLayer(sourceBounds, lightingPreset, lowSpecMode, detectedCeilingLevels)
-            scene.add(externalLightingLayer)
-            externalArchitectureLayer = createExternalStaircase(sourceBounds, sourceRoot)
-            if (externalArchitectureLayer) scene.add(externalArchitectureLayer)
+            if (!isolatedPartView) setExternalPlanWalls(inferredWalls)
+            if (!isolatedPartView) onExternalSceneObjects?.(grouped)
+            const detectedCeilingLevels = isolatedPartView || pickupAssembly ? [] : detectExternalCeilingLevels(sourceRoot, sourceBounds)
+            if (!isolatedPartView && !pickupAssembly) {
+              externalLightingLayer = createExternalLightingLayer(sourceBounds, lightingPreset, lowSpecMode, detectedCeilingLevels)
+              scene.add(externalLightingLayer)
+              externalArchitectureLayer = createExternalStaircase(sourceBounds, sourceRoot)
+              if (externalArchitectureLayer) scene.add(externalArchitectureLayer)
+            }
             const viewerStateWithLighting = ((window as any).__ATELIER_VIEWER_STATE__ ||= {})
             viewerStateWithLighting.externalLighting = {
-              enabled: true,
-              recessedCount: (detectedCeilingLevels.length || (sourceSize.y > 5.8 ? 2 : 1)) * 8,
-              decorativePendantCount: detectedCeilingLevels.length || (sourceSize.y > 5.8 ? 2 : 1),
+              enabled: !isolatedPartView && !pickupAssembly,
+              recessedCount: !isolatedPartView && !pickupAssembly ? (detectedCeilingLevels.length || (sourceSize.y > 5.8 ? 2 : 1)) * 8 : 0,
+              decorativePendantCount: !isolatedPartView && !pickupAssembly ? detectedCeilingLevels.length || (sourceSize.y > 5.8 ? 2 : 1) : 0,
               sourceSceneHasLights: false,
               mode: 'application_lighting_layer',
             }
-            externalPlaybackCleanupRef.current = attachConstructionPlayback({
-              key: constructionKey(project.project_id, externalScene.sha256),
+            const cleanupConstructionPlayback = isolatedPartView ? () => {} : attachConstructionPlayback({
+              key: pickupAssemblyKey,
               projectId: project.project_id, hash: externalScene.sha256,
               items: grouped, scene, sourceBounds, render: renderScene,
-              cinematicCamera: { camera, target: cameraController.controls.target, onChange: () => cameraController.controls.update() },
+              autoPlayPending: !pickupAssembly,
+              sourceItemsFallback: pickupAssembly,
+              singleWorker: pickupAssembly,
+              cinematicCamera: { camera, target: cameraController.controls.target, enabled: !pickupAssembly, onChange: () => cameraController.controls.update() },
               fit: () => {
+                if (pickupAssembly) {
+                  const center = sourceBounds.getCenter(new THREE.Vector3())
+                  const size = sourceBounds.getSize(new THREE.Vector3())
+                  const verticalHalfFov = THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2
+                  const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * Math.max(0.1, camera.aspect))
+                  const distance = Math.max(size.y / (2 * Math.tan(verticalHalfFov)),
+                    Math.max(size.x, size.z) / (2 * Math.tan(horizontalHalfFov))) * 1.8
+                  camera.position.copy(center).add(new THREE.Vector3(1, 0, 0).multiplyScalar(distance))
+                  cameraController.controls.target.copy(center)
+                  cameraController.controls.update()
+                  viewerState.externalScene.replayCamera = {
+                    position: camera.position.toArray(), target: cameraController.controls.target.toArray(),
+                    sideAxis: 'X', vehicleLongAxis: 'Z',
+                  }
+                  renderScene()
+                  return
+                }
                 // Use the open front of this source scene, below the roof line,
                 // while retaining both floors in one frame.
                 const overview = new THREE.Box3()
@@ -1261,8 +1374,13 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
                 cameraController.fit(bounds)
               },
             })
+            externalPlaybackCleanupRef.current = () => {
+              pickupAssemblyCleanupRef.current?.()
+              pickupAssemblyCleanupRef.current = null
+              cleanupConstructionPlayback()
+            }
             const tourConfig = externalSceneTourConfig(externalScene.asset_id)
-            tourRef.current = attachFirstPersonTour({
+            tourRef.current = isolatedPartView ? null : attachFirstPersonTour({
               source:sourceRoot, scene, camera, canvas:renderer.domElement, controller:cameraController,
               key:constructionKey(project.project_id, externalScene.sha256), render:renderScene,
               onState:setTourState, onExit:()=>onCameraPresetChange?.('orbit'),
@@ -1472,6 +1590,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
         tourRef.current = null
         externalPlaybackCleanupRef.current?.()
         externalPlaybackCleanupRef.current = null
+        pickupAssemblyCleanupRef.current?.()
+        pickupAssemblyCleanupRef.current = null
         cameraControllerRef.current = null
         rendererRef.current = null
         externalBoundsRef.current = null
@@ -2049,12 +2169,15 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
                 </div>
               </div>
             ) : null}
-            <ConstructionLabel />
-            <TourControls state={tourState} onFloor={id=>tourRef.current?.setFloor(id)} onPlace={()=>tourRef.current?.place()} onWalk={()=>tourRef.current?.walk()} onExit={()=>tourRef.current?.exit()} />
+            {isolatedPartView && !isolatedPartAvailable ? (
+              <div className="pickup-part-empty" role="status">Không tìm thấy khung gầm, hệ truyền động hoặc cụm động cơ trong GLB này.</div>
+            ) : null}
+            {!isolatedPartView ? <ConstructionLabel /> : null}
+            {!isolatedPartView ? <TourControls state={tourState} onFloor={id=>tourRef.current?.setFloor(id)} onPlace={()=>tourRef.current?.place()} onWalk={()=>tourRef.current?.walk()} onExit={()=>tourRef.current?.exit()} /> : null}
           </div>
         )}
 
-        {deliveryStatus.phase !== 'idle' && viewMode !== '2d' ? (
+        {!isolatedPartView && deliveryStatus.phase !== 'idle' && viewMode !== '2d' ? (
           <div className="delivery-playback-panel" data-testid="delivery-playback-panel">
             <div className="delivery-playback-heading">
               <span className="delivery-worker-dot" />
@@ -2079,7 +2202,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
         ) : null}
 
         {/* Bottom-Left HUD: Scene Validation, HDRI/SSAO/Ceiling Toggles, XYZ Gizmo & Active Selection Dimensions */}
-        <div className="viewport-hud-bottom-left">
+        {!isolatedPartView ? <div className="viewport-hud-bottom-left">
           <div className="viewport-hud-pill" data-testid="hud-scene-valid">
             <span className="status-dot" />
             <span className="mono" style={{ fontWeight: 600 }}>
@@ -2148,7 +2271,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = React.memo(
               )}
             </div>
           )}
-        </div>
+        </div> : null}
       </div>
     )
   }

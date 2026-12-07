@@ -35,6 +35,7 @@ from app.db import (
     restore_project_revision,
     save_project,
 )
+from app.construction_history import router as construction_history_router
 from app.models.contracts import (
     CanonicalProject,
     DesignBrief,
@@ -96,6 +97,9 @@ from app.services.telegram_progress import (
     stop_telegram_inbound_worker,
 )
 from app.services.skill_router import list_skills, route_user_request
+from app.services.asset_pipeline import ASSET_ROOT, list_registered_assets
+from app.services.material_system import list_materials
+from app.services.codex_render import router as codex_render_router
 
 ROOT_DIR = Path(__file__).resolve().parents[4]
 UPLOADS_DIR = ROOT_DIR / "data" / "uploads"
@@ -137,6 +141,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(codex_render_router)
+app.include_router(construction_history_router)
 
 
 # ==============================================================================
@@ -529,6 +535,11 @@ def api_get_design_options(project_id: str):
 @app.get("/api/v1/materials")
 def api_list_materials():
     return load_materials_catalog()
+
+
+@app.get("/api/v1/pbr-materials")
+def api_list_pbr_materials():
+    return {"materials": list_materials()}
 
 
 @app.get("/api/v1/catalog")

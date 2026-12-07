@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { StudioProjectChooser } from "./AtelierProjectPicker";
 import {
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Download,
   History,
   Image as ImageIcon,
@@ -22,7 +24,7 @@ import { Link, useLocation, useNavigate } from "@/lib/router";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useAtelierStudio } from "./AtelierStudioContext";
-import { commandEvent, constructionKey } from "./constructionHistory";
+import { commandEvent, constructionKey, PICKUP_ASSEMBLY_EVENT, PICKUP_ASSEMBLY_HASH, PICKUP_ASSEMBLY_STAGES } from "./constructionHistory";
 import { ObjectInspector } from "./ObjectInspector";
 import { AIDesignAssistant } from "./AIDesignAssistant";
 import { RevisionHistoryDrawer } from "./RevisionHistoryDrawer";
@@ -76,13 +78,47 @@ export function AtelierDesignStudioPage() {
   const [localPreviewOpen, setLocalPreviewOpen] = useState(false);
   const [cameraResetTrigger, setCameraResetTrigger] = useState(0);
   const [deliveryReplayTrigger, setDeliveryReplayTrigger] = useState(0);
+  const [pickupAssemblyStage, setPickupAssemblyStage] = useState(0);
+  const [pickupShowWhole, setPickupShowWhole] = useState(false);
   const [externalSceneObjects, setExternalSceneObjects] = useState<Array<{ id: string; name: string; parentName: string; dimensionsMm: [number, number, number] }>>([]);
+  const [externalSceneMetrics, setExternalSceneMetrics] = useState<{
+    projectId: string;
+    assetHash: string;
+    meshCount: number;
+    materialCount: number;
+    textureCount: number;
+  } | null>(null);
+  const currentExternalSceneMetrics =
+    externalSceneMetrics?.projectId === project?.project_id &&
+    externalSceneMetrics?.assetHash === project?.external_scene?.sha256
+      ? externalSceneMetrics
+      : null;
   const [cameraCommand, setCameraCommand] = useState<{ id: number; type: "fit" | "focus" | "reset" }>({ id: 0, type: "fit" });
   const [cutawayEnabled, setCutawayEnabled] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [inspectorWidth, setInspectorWidth] = useState(() => readDockWidth("atelier.inspectorWidth", 320));
   const [assistantWidth, setAssistantWidth] = useState(() => readDockWidth("atelier.assistantWidth", 360));
   const resizeOrigin = useRef<{ dock: DockId; x: number; width: number } | null>(null);
+  const isPickupAssembly = String(project?.external_scene?.sha256 || "").toUpperCase() === PICKUP_ASSEMBLY_HASH;
+  const isPickupVehicle = project?.project_id === "proj_pickup_3d";
+
+  useEffect(() => {
+    setPickupAssemblyStage(0);
+    setPickupShowWhole(true);
+    (window as any).__ATELIER_PICKUP_ASSEMBLY_STAGE__ = null;
+  }, [project?.project_id]);
+
+  const changePickupAssemblyStage = (stage: number | null) => {
+    const next = stage === null ? null : Math.max(0, Math.min(PICKUP_ASSEMBLY_STAGES.length - 1, stage));
+    (window as any).__ATELIER_PICKUP_ASSEMBLY_STAGE__ = next;
+    setPickupShowWhole(next === null);
+    if (next !== null) setPickupAssemblyStage(next);
+    if (project?.external_scene) {
+      window.dispatchEvent(new CustomEvent(PICKUP_ASSEMBLY_EVENT, {
+        detail: { key: constructionKey(project.project_id, project.external_scene.sha256), stage: next },
+      }));
+    }
+  };
 
   useEffect(() => {
     setBreadcrumbs([{ label: "Thiết kế Nội thất" }, { label: "Không gian thiết kế 2D/3D (Pascal BIM)" }]);
@@ -293,7 +329,7 @@ export function AtelierDesignStudioPage() {
 
       <div className="atelier-view-toolbar" role="toolbar" aria-label="Điều khiển không gian thiết kế">
         <div className="segmented-group" aria-label="Chế độ hiển thị">
-          {(["split", "2d", "3d"] as const).map((mode) => <button key={mode} type="button" className={`seg-btn ${viewMode === mode ? "active" : ""}`} onClick={() => { setViewMode(mode); if (mode === "2d" && cameraPreset === "walk") setCameraPreset("orbit"); }}>{mode === "split" ? "2D + 3D" : mode.toUpperCase()}</button>)}
+          {isPickupVehicle ? <span className="seg-btn active" aria-label="Hai góc nhìn 3D">Xe + Gầm xe</span> : (["split", "2d", "3d"] as const).map((mode) => <button key={mode} type="button" className={`seg-btn ${viewMode === mode ? "active" : ""}`} onClick={() => { setViewMode(mode); if (mode === "2d" && cameraPreset === "walk") setCameraPreset("orbit"); }}>{mode === "split" ? "2D + 3D" : mode.toUpperCase()}</button>)}
         </div>
         <div className="segmented-group" aria-label="Ánh sáng">
           <button type="button" className={`seg-btn ${lightingPreset === "day" ? "active" : ""}`} onClick={() => setLightingPreset("day")}><Sun size={12} /> Ngày</button>
@@ -307,6 +343,12 @@ export function AtelierDesignStudioPage() {
         <button type="button" className="btn btn-sm" onClick={() => setCameraCommand((current) => ({ id: current.id + 1, type: "fit" }))} title="Đưa toàn bộ phòng vào khung hình">Fit Room</button>
         <button type="button" className="btn btn-sm" disabled={!selectedEntityId} onClick={() => setCameraCommand((current) => ({ id: current.id + 1, type: "focus" }))} title="Đưa đối tượng đang chọn vào giữa khung hình"><Focus size={12} /> Focus</button>
         <button type="button" className="btn btn-sm" onClick={() => setCameraCommand((current) => ({ id: current.id + 1, type: "reset" }))} title="Khôi phục camera mặc định"><RotateCcw size={12} /> Reset</button>
+        {isPickupAssembly ? <div className="segmented-group" role="group" aria-label="Thi công lắp ráp xe pickup" data-testid="pickup-assembly-controls">
+          <button type="button" className="seg-btn" disabled={!pickupShowWhole && pickupAssemblyStage === 0} onClick={() => changePickupAssemblyStage(pickupShowWhole ? PICKUP_ASSEMBLY_STAGES.length - 1 : pickupAssemblyStage - 1)} aria-label="Lùi một cụm lắp ráp"><ChevronLeft size={13} /> Cụm trước</button>
+          <span className="seg-btn active" aria-live="polite">{pickupShowWhole ? "Toàn bộ xe" : `${pickupAssemblyStage + 1}/${PICKUP_ASSEMBLY_STAGES.length} · ${PICKUP_ASSEMBLY_STAGES[pickupAssemblyStage].name}`}</span>
+          <button type="button" className="seg-btn" disabled={pickupShowWhole || pickupAssemblyStage >= PICKUP_ASSEMBLY_STAGES.length - 1} onClick={() => changePickupAssemblyStage(pickupAssemblyStage + 1)} aria-label="Lắp cụm tiếp theo"><ChevronRight size={13} /> Lắp cụm tiếp</button>
+          <button type="button" className={`seg-btn ${pickupShowWhole ? "active" : ""}`} aria-pressed={pickupShowWhole} onClick={() => changePickupAssemblyStage(null)}>Xem toàn xe</button>
+        </div> : null}
         <button
           type="button"
           className="btn btn-sm btn-primary"
@@ -345,14 +387,31 @@ export function AtelierDesignStudioPage() {
       <div className="workspace-layout flex-1 min-h-0" style={{ "--inspector-width": `${inspectorWidth}px`, "--assistant-width": `${assistantWidth}px` } as React.CSSProperties}>
         {project ? (
           <>
-            <Suspense fallback={<div className="atelier-loading-state">Đang tải Pascal 3D BIM...</div>}>
-              <LazyStudioViewport project={project} materialsDb={materialsCatalog} pbrMaterials={pbrMaterials} viewMode={viewMode} cameraPreset={cameraPreset} onCameraPresetChange={setCameraPreset} lightingPreset={lightingPreset} cameraResetTrigger={cameraResetTrigger} deliveryReplayTrigger={deliveryReplayTrigger} cameraCommand={cameraCommand} cutawayEnabled={cutawayEnabled} selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId} onExternalSceneObjects={setExternalSceneObjects} theme={theme} captureRef={captureRef} />
-            </Suspense>
+            {isPickupVehicle ? (
+              <div className="pickup-dual-viewer" data-testid="pickup-dual-viewer">
+                <section className="pickup-dual-pane" aria-label="Toàn cảnh xe pickup">
+                  <header className="pickup-dual-pane-title"><strong>Toàn xe</strong><span>GLB gốc · điều khiển camera riêng</span></header>
+                  <Suspense fallback={<div className="atelier-loading-state">Đang tải mô hình xe...</div>}>
+                    <LazyStudioViewport project={project} materialsDb={materialsCatalog} pbrMaterials={pbrMaterials} viewMode="3d" cameraPreset={cameraPreset} onCameraPresetChange={setCameraPreset} lightingPreset={lightingPreset} cameraResetTrigger={cameraResetTrigger} deliveryReplayTrigger={deliveryReplayTrigger} cameraCommand={cameraCommand} cutawayEnabled={cutawayEnabled} selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId} onExternalSceneObjects={setExternalSceneObjects} theme={theme} captureRef={captureRef} />
+                  </Suspense>
+                </section>
+                <section className="pickup-dual-pane pickup-underbody-pane" aria-label="Gầm xe: khung gầm, hệ treo và cụm máy 3D">
+                  <header className="pickup-dual-pane-title"><strong>Gầm xe · khung gầm, hệ treo &amp; bộ động cơ</strong><span>Chassis + Drivetrain + Engine · theo đúng thứ tự lắp ráp từ GLB gốc</span></header>
+                  <Suspense fallback={<div className="atelier-loading-state">Đang tải cụm gầm xe...</div>}>
+                    <LazyStudioViewport project={project} isolatedPartView="underbody" materialsDb={materialsCatalog} pbrMaterials={pbrMaterials} viewMode="3d" cameraPreset="orbit" lightingPreset={lightingPreset} theme={theme} selectedEntityId={null} onSelectEntity={() => undefined} />
+                  </Suspense>
+                </section>
+              </div>
+            ) : (
+              <Suspense fallback={<div className="atelier-loading-state">Đang tải Pascal 3D BIM...</div>}>
+                <LazyStudioViewport project={project} materialsDb={materialsCatalog} pbrMaterials={pbrMaterials} viewMode={viewMode} cameraPreset={cameraPreset} onCameraPresetChange={setCameraPreset} lightingPreset={lightingPreset} cameraResetTrigger={cameraResetTrigger} deliveryReplayTrigger={deliveryReplayTrigger} cameraCommand={cameraCommand} cutawayEnabled={cutawayEnabled} selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId} onExternalSceneObjects={setExternalSceneObjects} onExternalSceneMetrics={(metrics) => setExternalSceneMetrics({ ...metrics, projectId: project?.project_id || "", assetHash: project?.external_scene?.sha256 || "" })} theme={theme} captureRef={captureRef} />
+              </Suspense>
+            )}
 
             {inspectorOpen ? (
               <div className="dock-column inspector-column">
                 <button className="dock-resize-handle" type="button" onPointerDown={(event) => beginResize("inspector", event)} aria-label="Thay đổi chiều rộng Inspector" />
-                <ObjectInspector project={project} assetLibrary={assetLibrary} externalSceneObjects={externalSceneObjects} selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId} onUpdateFurnitureField={handleUpdateFurnitureField} onCommitCanvasPosition={() => void handleSaveScene()} onAssignAsset={handleAssignAsset} onImportAsset={handleImportAssetAndAssign} onRequestSmartFit={handleRequestSmartFit} onRequestPlacementOptions={handleRequestPlacementOptions} onCreatePlacementProposal={handleCreatePlacementProposal} onClose={() => setInspectorOpen(false)} savingScene={Boolean(busyMessage?.includes("lưu"))} />
+              <ObjectInspector project={project} assetLibrary={assetLibrary} externalSceneObjects={externalSceneObjects} externalSceneMetrics={currentExternalSceneMetrics} selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId} onUpdateFurnitureField={handleUpdateFurnitureField} onCommitCanvasPosition={() => void handleSaveScene()} onAssignAsset={handleAssignAsset} onImportAsset={handleImportAssetAndAssign} onRequestSmartFit={handleRequestSmartFit} onRequestPlacementOptions={handleRequestPlacementOptions} onCreatePlacementProposal={handleCreatePlacementProposal} onClose={() => setInspectorOpen(false)} savingScene={Boolean(busyMessage?.includes("lưu"))} />
               </div>
             ) : null}
 

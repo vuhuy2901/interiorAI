@@ -2,6 +2,17 @@ import * as THREE from 'three'
 
 export const SOURCE_HASH = '19f20e2f8e8ab4e6fdbb41458db5bd970679f3f0013df4ba772bb7724c8a913f'
 export const SMALL_APARTMENT_HASH = '5D80B41920F2383D44A93CD7EFA5F74167EE3BED6AC3D7E4704DB01940DDE4BE'
+export const PICKUP_ASSEMBLY_HASH = 'D14AD71D78685137E8E9D2F6F1094A95AEB0A346DB6F0AA617E7B31C70298E02'
+export const PICKUP_ASSEMBLY_EVENT = 'atelier:pickup-assembly-stage'
+export const PICKUP_ASSEMBLY_STAGES = [
+  { id: 'chassis', name: 'Khung gầm và hệ treo' },
+  { id: 'drivetrain', name: 'Hệ truyền động' },
+  { id: 'engine', name: 'Cụm động cơ' },
+  { id: 'wheels', name: 'Bánh xe và phanh' },
+  { id: 'cabin', name: 'Cabin và bảng điều khiển' },
+  { id: 'body', name: 'Thân xe và thùng sau' },
+  { id: 'hood', name: 'Nắp ca-pô' },
+] as const
 export interface ConstructionItem {
   id: string; name: string; parentName: string; dimensionsMm: [number, number, number]
   floor: number; groundY: number; meshes: THREE.Mesh[]; bounds: THREE.Box3
@@ -46,6 +57,7 @@ const groups: Array<[string, string, string[]]> = [
 export function constructionKey(projectId: string, hash: string) { return `${projectId}:${hash}` }
 export function buildConstructionItems(root: THREE.Object3D, hash: string): ConstructionItem[] {
   root.updateMatrixWorld(true)
+  if (hash.toUpperCase() === PICKUP_ASSEMBLY_HASH) return buildPickupAssemblyItems(root)
   if (hash.toUpperCase() === SMALL_APARTMENT_HASH) return buildSmallApartmentItems(root)
   if (hash !== SOURCE_HASH) return buildGenericConstructionItems(root)
   const items: ConstructionItem[] = []
@@ -75,6 +87,58 @@ export function buildConstructionItems(root: THREE.Object3D, hash: string): Cons
     items.push(item)
   }
   return items.sort((a,b) => a.floor-b.floor)
+}
+
+function buildPickupAssemblyItems(root: THREE.Object3D): ConstructionItem[] {
+  const meshes: THREE.Mesh[] = []
+  root.traverse(node => { if ((node as THREE.Mesh).isMesh) meshes.push(node as THREE.Mesh) })
+  const semanticNames = new Map<THREE.Mesh, string[]>()
+  for (const mesh of meshes) {
+    const names: string[] = []
+    let node: THREE.Object3D | null = mesh
+    while (node) {
+      if (node.name) names.push(node.name.replace(/[_/.-]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase())
+      node = node.parent
+    }
+    semanticNames.set(mesh, names)
+  }
+  const hasName = (mesh: THREE.Mesh, predicate: (name: string) => boolean) =>
+    (semanticNames.get(mesh) || []).some(predicate)
+  const matches: Array<(mesh: THREE.Mesh) => boolean> = [
+    mesh => hasName(mesh, name => name.startsWith('chassis component')),
+    mesh => hasName(mesh, name => name.startsWith('drivetrain component')),
+    mesh => hasName(mesh, name => name.startsWith('engine component')),
+    mesh => hasName(mesh, name => /^(brake caliper|brake disc|hub cap|rim |tire tread blocks|tyre )/.test(name)),
+    mesh => hasName(mesh, name => name.startsWith('interior ')
+      || name.startsWith('steering wheel') || name.startsWith('cabin and dashboard')),
+    mesh => hasName(mesh, name => name.includes('body and bed')),
+    mesh => hasName(mesh, name => name.startsWith('hood')),
+  ]
+  const assigned = new Set<THREE.Mesh>()
+  const floorBounds = new THREE.Box3().setFromObject(root)
+  return PICKUP_ASSEMBLY_STAGES.flatMap((stage, order) => {
+    const partMeshes = meshes.filter(mesh => !assigned.has(mesh) && matches[order](mesh))
+    if (!partMeshes.length) return []
+    partMeshes.forEach(mesh => assigned.add(mesh))
+    const bounds = new THREE.Box3()
+    partMeshes.forEach(mesh => bounds.union(new THREE.Box3().setFromObject(mesh)))
+    const size = bounds.getSize(new THREE.Vector3())
+    const item: ConstructionItem = {
+      id: `construction:pickup-${stage.id}`,
+      name: stage.name,
+      parentName: `${partMeshes.length} mesh`,
+      dimensionsMm: [size.x * 1000, size.z * 1000, size.y * 1000],
+      floor: 1,
+      groundY: bounds.min.y,
+      meshes: partMeshes,
+      bounds,
+      floorBounds,
+    }
+    partMeshes.forEach(mesh => {
+      mesh.userData = { ...mesh.userData, entityId: item.id, constructionOrder: order }
+    })
+    return [item]
+  })
 }
 
 type SmallApartmentGroup = 'bed'|'refrigerator'|'air-conditioner'|'vanity'|'curtain'|'plant-decor'|'rug'|'utility'

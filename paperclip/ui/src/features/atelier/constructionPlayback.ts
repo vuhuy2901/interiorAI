@@ -27,17 +27,26 @@ interface Job {
 export function attachConstructionPlayback(options: {
   key: string; projectId: string; hash: string; items: ConstructionItem[]; scene: THREE.Scene
   sourceBounds: THREE.Box3; render: () => void; fit: (bounds: THREE.Box3) => void
+  autoPlayPending?: boolean
+  sourceItemsFallback?: boolean
+  singleWorker?: boolean
   cinematicCamera?: CinematicCamera
 }) {
   const { key, items, scene, render } = options
   const byId = new Map(items.map(item => [item.id, item]))
   const original = new Map<THREE.Mesh, boolean>()
   items.forEach(item => item.meshes.forEach(mesh => original.set(mesh, mesh.visible)))
-  const jobs: Array<Job | null> = [null, null, null]
-  let state: ConstructionState = { history: [], pending: [], speed: pageSpeeds.get(key) || 1, workers: [] }
+  const workers = options.singleWorker ? CONSTRUCTION_WORKERS.slice(0, 1) : CONSTRUCTION_WORKERS
+  const jobs = workers.map((): Job | null => null)
+  const sourceFallback = options.sourceItemsFallback
+    ? items.map(({ id, name, floor }) => ({ id, name, floor }))
+    : []
+  let state: ConstructionState = {
+    history: [], pending: sourceFallback, speed: pageSpeeds.get(key) || 1, workers: [],
+  }
   let dead = false, frame: number | null = null, last = 0
   let queue: string[] = [], highlight: THREE.Box3Helper | null = null
-  const gaps = [0, 0, 0]
+  const gaps = workers.map(() => 0)
   const rings: Array<{ mesh: THREE.Mesh; age: number }> = []
   let replayTotal = 0, replayDone = 0, replayStarted = 0
   let basePose: CameraPose | null = null
@@ -61,7 +70,7 @@ export function attachConstructionPlayback(options: {
     rings.push({ mesh, age: 0 })
   }
   const url = `/api/v1/projects/${encodeURIComponent(options.projectId)}/construction-history`
-  const workerStates = (): ConstructionWorkerState[] => CONSTRUCTION_WORKERS.map((worker, index) => {
+  const workerStates = (): ConstructionWorkerState[] => workers.map((worker, index) => {
     const job = jobs[index]
     return { id: worker.id, name: worker.name, color: worker.shirtColor,
       itemId: job?.item.id, itemName: job?.item.name, ordinal: job?.ordinal, phase: job?.phase || 'idle',
@@ -75,7 +84,7 @@ export function attachConstructionPlayback(options: {
       progress: first ? Math.min(1, first.elapsed / first.duration) : undefined,
       floor: first?.item.floor, floorY: first?.item.groundY, workerY: first?.worker.root.position.y,
       entry: first?.entry.toArray(), target: first?.target.toArray(),
-      workerPositions: jobs.flatMap((job,index) => job ? [{id:CONSTRUCTION_WORKERS[index].id,
+      workerPositions: jobs.flatMap((job,index) => job ? [{id:workers[index].id,
         itemId:job.item.id, floor:job.item.floor, floorY:job.item.groundY, position:job.worker.root.position.toArray()}] : []),
       visible: items.filter(item => item.meshes.every(mesh => mesh.visible)).map(item => item.id),
     }
@@ -121,7 +130,7 @@ export function attachConstructionPlayback(options: {
     const direction = entry.clone().sub(target).setY(0).normalize()
     const size = item.bounds.getSize(new THREE.Vector3())
     const approach = target.clone().addScaledVector(direction, Math.abs(direction.x)*size.x/2 + Math.abs(direction.z)*size.z/2 + .7)
-    const worker = createDeliveryWorker({id:item.id}, CONSTRUCTION_WORKERS[index])
+    const worker = createDeliveryWorker({id:item.id}, workers[index])
     worker.cargo.visible = false
     worker.root.position.copy(entry)
     const copies = new THREE.Group()
@@ -184,7 +193,9 @@ export function attachConstructionPlayback(options: {
         // This event must fire even if a fast frame crosses the entire placement phase.
         if (p >= .66 && !job.placed) {
           job.placed = true; job.cargo.visible = false
-          job.item.meshes.forEach(mesh => { mesh.visible = original.get(mesh) ?? true })
+          job.item.meshes.forEach(mesh => {
+            mesh.visible = options.sourceItemsFallback ? true : original.get(mesh) ?? true
+          })
           spawnRing(job)
           if (state.pending.some(record => record.id === job.item.id)) void save('complete', [{id:job.item.id,name:job.item.name,floor:job.item.floor}])
         }
@@ -211,7 +222,13 @@ export function attachConstructionPlayback(options: {
         }
         applyWalkCycle(job.worker,job.elapsed,phase!=='placing' && p<1,job.item.groundY)
         if (phase === 'placing') job.worker.leftArm.rotation.x = job.worker.rightArm.rotation.x = -.7
-        if (p >= 1) { job.cleanup(); jobs[index] = null; gaps[index] = ITEM_GAP_SECONDS; replayDone++; changed = true }
+        if (p >= 1) {
+          job.cleanup()
+          jobs[index] = null
+          gaps[index] = options.singleWorker ? 0 : ITEM_GAP_SECONDS
+          replayDone++
+          changed = true
+        }
       }
       for (let index = 0; index < gaps.length; index++) if (!jobs[index] && gaps[index] > 0) gaps[index] -= delta * (state.speed || 1)
       for (let index = rings.length - 1; index >= 0; index--) {
@@ -267,7 +284,7 @@ export function attachConstructionPlayback(options: {
   window.addEventListener(commandEvent,listener)
   publish()
   void save('initialize',items.map(item => ({id:item.id,name:item.name,floor:item.floor}))).then(() => {
-    if (!dead && !state.error && state.pending.length && !jobs.some(Boolean)) play(state.pending.map(record => record.id))
+    if (options.autoPlayPending !== false && !dead && !state.error && state.pending.length && !jobs.some(Boolean)) play(state.pending.map(record => record.id))
   })
   return () => {
     dead = true; window.removeEventListener(commandEvent,listener); stop()

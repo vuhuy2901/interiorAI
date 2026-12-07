@@ -38,6 +38,7 @@ interface ObjectInspectorProps {
     parentName: string
     dimensionsMm: [number, number, number]
   }>
+  externalSceneMetrics?: { meshCount: number; materialCount: number; textureCount: number } | null
 }
 
 const formatVnd = (v?: number) => `${Math.round(v || 0).toLocaleString('vi-VN')} ₫`
@@ -58,6 +59,7 @@ export const ObjectInspector: React.FC<ObjectInspectorProps> = ({
   onClose,
   savingScene = false,
   externalSceneObjects = [],
+  externalSceneMetrics = null,
 }) => {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     selected: true,
@@ -196,7 +198,7 @@ export const ObjectInspector: React.FC<ObjectInspectorProps> = ({
               {externalScene ? (
                 <div className="surface-subtle" data-testid="external-scene-summary" style={{ fontSize: 12, lineHeight: 1.55 }}>
                   <div style={{ fontWeight: 650, marginBottom: 4 }}>{externalScene.name}</div>
-                  <div className="mono">{externalScene.mesh_count} mesh · {externalScene.material_count} vật liệu · {externalScene.texture_count} texture</div>
+                  <div className="mono">{externalSceneMetrics?.meshCount ?? externalScene.mesh_count} mesh · {externalSceneMetrics?.materialCount ?? externalScene.material_count} vật liệu · {externalSceneMetrics?.textureCount ?? externalScene.texture_count} texture</div>
                   <div className="mono">{externalScene.bounds_size_m.map((value: number) => value.toFixed(2)).join(' × ')} m</div>
                   <div style={{ marginTop: 6, color: 'var(--text-secondary)' }}>
                     Cảnh GLB nguồn đang thay thế toàn bộ phòng cũ. Nhấp một mesh trong viewport để làm nổi bật đối tượng.
